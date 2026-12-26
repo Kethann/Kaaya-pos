@@ -64,6 +64,9 @@ const cloud = Cloud.start({ db, dir: DIR, demo: DEMO, info: () => ({ name: S.met
 
 /* ---------- PIN checks ---------- */
 const tries = new Map();   // address -> { n, until }
+// The sample staff from the guide, while they still have the guide's PINs (those PINs are public in the README anyway).
+// The list empties by itself as each PIN is changed or the person is made inactive, so a shop that is set up shows none.
+const testers = () => Seed.team.map(([name, role, pin], i) => ({ s: S.staff['s' + i], pin })).filter(t => t.s && t.s.sample === true && !t.s.off).map(t => ({ name: t.s.name, role: t.s.role, pin: t.pin }));
 function whoHas(pin, ip) {
   const t = tries.get(ip) || { n: 0, until: 0 };
   if (t.until > Date.now()) throw new E.Refused(`Too many wrong PINs. Wait ${Math.ceil((t.until - Date.now()) / 1000)} seconds.`);
@@ -226,6 +229,7 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/cmd') return send(200, command(ses.who, body, ip));
         if (p === '/api/ask') return send(200, ask(ses.who, body));
       } else if (req.method === 'GET') {
+        if (p === '/api/testers') return send(200, { testers: testers() });   // before sign-in: the login page lists them
         if (!ses) return send(401, { error: 'Enter your PIN.' });
         if (p === '/api/live') {
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', ...SAFE });

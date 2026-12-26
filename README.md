@@ -82,9 +82,11 @@ The frontend is served by the backend on purpose: tablets work over the shop Wi-
 
 ## Sample PINs. Change these before opening
 
+While anyone still uses a sample PIN, the login screen lists them under **Test accounts**: tap a name to sign in. Each person drops off that list as soon as their PIN is changed in Manage, Users & access (or they are made inactive), so a shop that is set up shows none.
+
 | PIN | Name | Opens |
 |---|---|---|
-| 1111 | Kethan | Owner: everything |
+| 1111 | Rohan | Owner: everything |
 | 6666 | Divya | Manager: approvals, menu, tables, reports |
 | 2222 | Meera | Counter: orders and billing |
 | 3333, 4444 | Arjun, Sana | Waiter tablet |

@@ -38,7 +38,7 @@
     ] };
     return S;
   }
-  const team = [['Kethan', 'owner', '1111'], ['Meera', 'cashier', '2222'], ['Arjun', 'waiter', '3333'], ['Sana', 'waiter', '4444'], ['Chef Ravi', 'kitchen', '5555'], ['Divya', 'manager', '6666']];
+  const team = [['Rohan', 'owner', '1111'], ['Meera', 'cashier', '2222'], ['Arjun', 'waiter', '3333'], ['Sana', 'waiter', '4444'], ['Chef Ravi', 'kitchen', '5555'], ['Divya', 'manager', '6666']];
 
   /* A busy afternoon, for the demo: real commands, back-dated. */
   function busy(S, E, now, ctxFor) {

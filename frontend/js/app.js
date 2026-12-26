@@ -104,7 +104,11 @@ const estimate = o => ({ ...E.price(E.unbilled(o), V.settings), kots: [...new Se
 /* ---------- login ---------- */
 const pad = (what, val) => h`<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => h`<button data-do="${what}:${n}">${n}</button>`)}<button data-do="${what}:${what === 'cash' ? '00' : 'clear'}" aria-label="${what === 'cash' ? '00' : 'Clear'}">${what === 'cash' ? '00' : ic('x')}</button><button data-do="${what}:0">0</button><button data-do="${what}:del" aria-label="Delete">${ic('del')}</button></div>`;
 const dots = n => h`<div class="dots" role="img" aria-label="${n} digits entered">${[0, 1, 2, 3].map(i => h`<i class="${i < n ? 'on' : ''}"></i>`)}</div>`;
-const Login = () => h`<div class="login"><div class="a"><h1>Orders, kitchen and billing</h1><p>Enter your PIN to open your screen.</p></div><div class="b"><button class="btn icon aa pinaa" data-do="zoom" aria-label="Screen size">Aa</button><h2 style="text-align:center">Your PIN</h2>${dots(U.pin.length)}${pad('pin')}</div></div>`;
+const ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Counter', waiter: 'Waiter', kitchen: 'Kitchen' };
+// Test accounts: the sample staff, listed only while they still use the guide's PINs (the server decides). Tap one to sign in.
+const Testers = () => { if (U.testers === undefined) { U.testers = null; if (Host.testers) Host.testers().then(t => { U.testers = t; draw(); }); } const t = U.testers || [];
+  return t.length ? h`<section class="testers" aria-label="Test accounts"><h3>Test accounts</h3><p class="dim">Tap one to sign in. They go away once the PINs are changed in Users &amp; access.</p><div class="tlist">${t.map(x => h`<button data-do="tlogin:${x.pin}"><b>${x.name}</b><span>${ROLE_NAME[x.role] || x.role}</span><em>${x.pin}</em></button>`)}</div></section>` : ''; };
+const Login = () => h`<div class="login"><div class="a"><h1>Orders, kitchen and billing</h1><p>Enter your PIN to open your screen.</p></div><div class="b"><button class="btn icon aa pinaa" data-do="zoom" aria-label="Screen size">Aa</button><h2 style="text-align:center">Your PIN</h2>${dots(U.pin.length)}${pad('pin')}${Testers()}</div></div>`;
 
 /* ---------- tables ---------- */
 const STATE_IC = { sent: 'send', cooking: 'flame', ready: 'bell', eating: 'cutlery', bill: 'receipt' };
@@ -760,7 +764,8 @@ const go = s => { if (s === 'owner' && !boss()) U.tab = 'master'; U.screen = s; 
 const digit = (s, k, max) => k === 'clear' ? '' : k === 'del' ? s.slice(0, -1) : (s + k).slice(0, max);
 const m = () => U.modal;
 const ACT = {
-  async pin(k) { U.pin = digit(U.pin, k, 4); draw(); if (U.pin.length === 4) { const p = U.pin; try { await Host.login(p); } catch (e) { toast(e.message, true); } U.pin = ''; } },
+  async tlogin(p) { U.pin = ''; try { await Host.login(p); U.testers = undefined; } catch (e) { toast(e.message, true); } },
+  async pin(k) { U.pin = digit(U.pin, k, 4); draw(); if (U.pin.length === 4) { const p = U.pin; try { await Host.login(p); U.testers = undefined; } catch (e) { toast(e.message, true); } U.pin = ''; } },
   ap(k) { m().pin = digit(m().pin, k, 4); if (m().pin.length === 4) m().go(m().pin); },
   lock() { Host.logout(); }, go, toastAct() { const f = toast.act; $('#toast').className = ''; toast.act = null; if (f) f(); }, shut() { U.modal = null; }, stay() {},
   open(k, id, p) { U.key = [k, id, p].filter(Boolean).join(':'); U.screen = 'order'; U.q = ''; U.side = false; U.modal = null; }, groups(t) { U.modal = { t: 'groups', table: t }; }, deliver() { const to = U.key === 'n:deliver' ? 'n:take' : 'n:deliver', d = draft(); setDraft([]); U.names[to] = U.names[U.key]; U.key = to; setDraft(d); }, new(t) { U.key = 'n:' + t; U.screen = 'order'; U.q = ''; }, cat(c) { U.cat = c; U.q = ''; const q = $('#q'); if (q) q.value = ''; const el = $('.items'); if (el) el.scrollTop = 0; },

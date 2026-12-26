@@ -307,6 +307,17 @@ test('with the cash drawer off, bills open a shift by themselves, one a day', ()
   const a = pay(), b = pay(); assert.equal(a.bill.shift, b.bill.shift); assert.ok(!a.rolled);
   now += 864e5; const c = pay(); assert.notEqual(c.bill.shift, a.bill.shift); assert.ok(c.rolled, 'yesterday closed, so the server keeps a backup');
   const old = S.shifts[a.bill.shift]; assert.ok(old.closedAt && old.auto); assert.equal(old.bills, 2); assert.equal(old.diff, 0);
-  E.run(S, 'settings.save', { drawer: true }, { ...ctx(), actor: { id: 'o', role: 'owner', name: 'Kethan' } }); assert.ok(!E.openShift(S), 'the automatic shift closes');
+  E.run(S, 'settings.save', { drawer: true }, { ...ctx(), actor: { id: 'o', role: 'owner', name: 'Rohan' } }); assert.ok(!E.openShift(S), 'the automatic shift closes');
   assert.throws(pay, /Open the cash drawer first/, 'switched on, the counter opens it by hand again');
+});
+
+test('the login page lists the sample staff only while they keep the guide PINs', async () => {
+  const get = async () => (await (await fetch(url + '/api/testers')).json()).testers;
+  const before = await get(); assert.ok(before.length >= 5, 'readable without signing in'); assert.ok(before.every(t => /^\d{4}$/.test(t.pin) && t.name && t.role));
+  for (const t of before) assert.ok(await login(t.pin), t.name + ' signs in with the listed PIN');
+  const divya = before.find(t => t.pin === '6666'); assert.ok(divya);
+  const v = await live(owner), id = Object.values(v.staff).find(x => x.name === divya.name).id;
+  assert.ok((await cmd(owner, 'staff.save', { id, name: divya.name, role: divya.role, pin: '6666' })).ok);
+  const after = await get(); assert.ok(!after.some(t => t.pin === '6666'), 'a saved PIN is no longer a sample, even the same number'); assert.equal(after.length, before.length - 1);
+  assert.ok(!JSON.stringify(after).includes('hash'), 'no PIN hashes leave the server');
 });

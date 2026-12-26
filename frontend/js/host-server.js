@@ -30,6 +30,7 @@ const Host = (() => {
     async logout() { wanted = false; if (es) es.close(); await post('/api/logout', {}).catch(() => {}); onState(null); },
     cmd: (cmd, args, cid) => post('/api/cmd', { cmd, args, cid }, /^data\./.test(cmd) ? 180000 : 8000),   // files can take a while
     ask: q => post('/api/ask', q, q.q === 'export' ? 180000 : 8000),
+    testers: () => fetch('/api/testers', { cache: 'no-store' }).then(r => r.ok ? r.json() : { testers: [] }).then(j => j.testers || [], () => []),
     print() { window.print(); }
   };
 })();
