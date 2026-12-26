@@ -28,9 +28,9 @@ let ready = false, busy = false, auth, db, user = null, range = 'today', span = 
 /* ---------- Firebase ---------- */
 async function boot() {
   let cfg;
-  // Firebase Hosting serves its own settings. On GitHub Pages or Cloudflare Pages, firebase-config.json (made by the online check) does.
+  // firebase-config.json (made by the online check) on Cloudflare or GitHub Pages; Firebase Hosting serves its own settings instead.
   const read = async u => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); const j = await r.json(); if (!j.apiKey || !j.projectId) throw new Error('incomplete'); return j; };
-  try { cfg = await read('/__/firebase/init.json').catch(() => read('firebase-config.json')); }
+  try { cfg = await read('firebase-config.json').catch(() => read('/__/firebase/init.json')); }
   catch { app.innerHTML = '<p class="note">This page has no Firebase settings yet. Run Online check.bat on the counter computer, then publish the dashboard folder again (docs/ONLINE.md). It cannot run from a file.</p>'; return; }
   // Google sign-in works best on the project's own firebaseapp.com address
   if (cfg.authDomain && /\.web\.app$/.test(location.hostname) && location.hostname !== cfg.authDomain) { location.replace(`https://${cfg.authDomain}${location.pathname}`); return; }
@@ -79,14 +79,16 @@ function watchBills() {
 
 /* ---------- screens ---------- */
 const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.6c-.5 2.9-2.2 5.4-4.7 7.1l7.6 5.9c4.4-4.1 7-10.2 7-17.5z"/><path fill="#FBBC05" d="M10.6 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.2 0-11.5-4.2-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
-const brand = () => `<div class="brand"><img src="img/kaaya-mark.png" alt="" width="64" height="64"><h1>Sales dashboard</h1><p class="dim">Kaaya Cafe and Restaurant</p></div>`;
+const brand = () => `<div class="brand"><img src="img/kaaya-mark.png" alt="" width="64" height="64"><h1>Kaaya Sales</h1><p class="dim">Sales of Kaaya Cafe and Restaurant, live from the POS</p></div>`;
+// On the shop's one address (POS at /, this dashboard at /dashboard/), staff who land here get a way to the POS.
+const posLink = () => location.pathname.startsWith('/dashboard/') ? '<a class="xlink" href="/">Staff? Open Kaaya POS</a>' : '';
 const signinPage = () => `<section class="login">${brand()}<div class="card lbox">
   <h2>Sign in</h2><p class="dim small">The owner signs in with Google.</p>
   <button class="gbtn" data-do="in" ${busy ? 'disabled' : ''}>${G}<span>${busy ? 'Signing in…' : 'Sign in with Google'}</span></button>
   <div class="or"><span>or with a test account</span></div>
   <form class="lform" novalidate><label>Email<input name="email" type="email" autocomplete="username" inputmode="email" placeholder="test1@kaaya-pos.test" ${busy ? 'disabled' : ''}></label><label>Password<input name="password" type="password" autocomplete="current-password" ${busy ? 'disabled' : ''}></label><button class="btn pri wide" ${busy ? 'disabled' : ''}>Sign in</button></form>
   ${problem ? `<p class="lerr" role="alert">${esc(problem)}</p>` : ''}
-</div><p class="dim small hint">Nothing happens on Sign in with Google? Allow pop-ups for this site (the icon at the right of the address bar), then tap it again.</p></section>`;
+</div><p class="dim small hint">Nothing happens on Sign in with Google? Allow pop-ups for this site (the icon at the right of the address bar), then tap it again.</p>${posLink()}</section>`;
 function draw() {
   const open = [...app.querySelectorAll('details[open][data-id]')].map(d => d.dataset.id);
   if (!ready) app.innerHTML = '<p class="note">Checking sign-in…</p>';

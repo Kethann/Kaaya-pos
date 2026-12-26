@@ -70,11 +70,24 @@ const testers = () => Seed.team.map(([name, role, pin], i) => ({ s: S.staff['s' 
 // Through a Cloudflare Tunnel every visitor arrives from cloudflared on this computer. Only then is Cloudflare's header
 // believed, so wrong PINs lock out that visitor alone, not every device. A tablet on the shop Wi-Fi cannot fake it.
 const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-const clientIp = req => { const r = req.socket.remoteAddress || '', h = String(req.headers['cf-connecting-ip'] || ''); return LOOP.has(r) && /^[0-9a-fA-F.:]{3,45}$/.test(h) ? h : r; };
-function whoHas(pin, ip) {
+// Opened through the shop's pages.dev address, every visitor reaches the tunnel from Cloudflare's servers. That page then
+// names the real visitor, together with the secret in data/web-key.txt, and only a request carrying that secret is believed.
+const WEB_KEY = (() => { try { return fs.readFileSync(path.join(DIR, 'web-key.txt'), 'utf8').trim(); } catch { return ''; } })();
+const sha = t => crypto.createHash('sha256').update(String(t)).digest();
+const keyOk = req => WEB_KEY.length >= 32 && typeof req.headers['x-kaaya-key'] === 'string' && crypto.timingSafeEqual(sha(req.headers['x-kaaya-key']), sha(WEB_KEY));
+const IPISH = /^[0-9a-fA-F.:]{3,45}$/;
+const clientIp = req => { const r = req.socket.remoteAddress || ''; if (!LOOP.has(r)) return r;
+  const v = String(req.headers['x-kaaya-visitor'] || ''), h = String(req.headers['cf-connecting-ip'] || '');
+  return IPISH.test(v) && keyOk(req) ? v : IPISH.test(h) ? h : r; };
+// From the internet (a Cloudflare link), the guide's sample PINs are public knowledge, so they do not open the POS and the
+// login page does not list them. Staff in the shop are unaffected. POS_TEST_LINK=1 allows them, for a temporary test link only.
+const TEST_LINK = process.env.POS_TEST_LINK === '1';
+const fromWeb = req => LOOP.has(req.socket.remoteAddress || '') && req.headers['cf-connecting-ip'] !== undefined;
+function whoHas(pin, ip, web) {
   const t = tries.get(ip) || { n: 0, until: 0 };
   if (t.until > Date.now()) throw new E.Refused(`Too many wrong PINs. Wait ${Math.ceil((t.until - Date.now()) / 1000)} seconds.`);
   const s = /^\d{4,6}$/.test(String(pin)) ? Object.values(S.staff).find(x => !x.off && match(String(pin), x.hash)) : null;
+  if (s && web && s.sample && !TEST_LINK) throw new E.Refused('This is a sample PIN from the guide, so it does not work over the internet. Change it on the counter computer first.');
   if (s) { tries.delete(ip); return s; }
   t.n++; if (t.n % 5 === 0) t.until = Date.now() + Math.min(600, 30 * 2 ** (t.n / 5 - 1)) * 1000; tries.set(ip, t);
   throw new E.Refused('Wrong PIN. Try again.');
@@ -106,12 +119,12 @@ async function pushMenu() {
 sendMenu();
 
 /* ---------- commands ---------- */
-function command(who, body, ip) {
+function command(who, body, ip, web) {
   const cid = String(body.cid || ''); if (!/^[\w-]{8,64}$/.test(cid)) throw new E.Refused('Missing request id.');
   const key = who.id + ':' + cid, before = db.prepare('SELECT json FROM done WHERE cid=?').get(key); if (before) return JSON.parse(before.json);
   if (body.cmd === 'data.restore') return restore(who, body.args || {});
   const args = Object.assign({}, body.args), dirty = new Map(), logs = [];
-  const approver = args.approve ? whoHas(args.approve, ip) : null; delete args.approve;
+  const approver = args.approve ? whoHas(args.approve, ip, web) : null; delete args.approve;
   if (approver && !E.isBoss(approver)) throw new E.Refused('That PIN is not a manager or owner.');
   if (body.cmd === 'staff.save') {
     delete args.hash;
@@ -215,7 +228,7 @@ const SAFE = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', '
 const server = http.createServer(async (req, res) => {
   const send = (code, obj, extra) => { res.writeHead(code, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', ...SAFE, ...extra }); res.end(JSON.stringify(obj)); };
   try {
-    const url = new URL(req.url, 'http://pos'), p = url.pathname, ip = clientIp(req);
+    const url = new URL(req.url, 'http://pos'), p = url.pathname, ip = clientIp(req), web = fromWeb(req);
     if (p === '/api/menu' && req.method === 'GET') return send(200, E.menu(S, i => `/photo/${i.id}?v=${i.photo}`), { 'Access-Control-Allow-Origin': '*' });
     if (p.startsWith('/photo/') && req.method === 'GET') { const id = p.slice(7), ph = Object.prototype.hasOwnProperty.call(S.photos, id) && S.photos[id]; if (!ph) { res.writeHead(404, SAFE); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000', ...SAFE }); return res.end(Buffer.from(ph.data.split(',')[1], 'base64')); }
     if (p.startsWith('/api/')) {
@@ -224,16 +237,16 @@ const server = http.createServer(async (req, res) => {
         if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(415, { error: 'Bad request.' });
         const body = await readBody(req, ses && ses.who.role === 'owner' && p === '/api/cmd' ? 30e6 : 3e5);   // the owner uploads import and backup files
         if (p === '/api/login') {
-          const w = whoHas(body.pin, ip), key = crypto.randomBytes(32).toString('hex');
+          const w = whoHas(body.pin, ip, web), key = crypto.randomBytes(32).toString('hex');
           db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(crypto.createHash('sha256').update(key).digest('hex'), w.id, Date.now());
           return send(200, { ok: true }, { 'Set-Cookie': `pos=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400` });
         }
         if (p === '/api/logout') { if (ses) db.prepare('DELETE FROM sessions WHERE token=?').run(ses.token); return send(200, {}, { 'Set-Cookie': 'pos=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' }); }
         if (!ses) return send(401, { error: 'Enter your PIN.' });
-        if (p === '/api/cmd') return send(200, command(ses.who, body, ip));
+        if (p === '/api/cmd') return send(200, command(ses.who, body, ip, web));
         if (p === '/api/ask') return send(200, ask(ses.who, body));
       } else if (req.method === 'GET') {
-        if (p === '/api/testers') return send(200, { testers: testers() });   // before sign-in: the login page lists them
+        if (p === '/api/testers') return send(200, { testers: web && !TEST_LINK ? [] : testers() });   // before sign-in: the login page lists them
         if (!ses) return send(401, { error: 'Enter your PIN.' });
         // The same data as /api/live, asked for again and again by screens whose link holds back a live stream (a temporary
         // Cloudflare link, some office networks). Those screens switch to this by themselves.

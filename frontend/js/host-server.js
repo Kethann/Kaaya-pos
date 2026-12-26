@@ -11,7 +11,9 @@ const Host = (() => {
   }
   // Live updates come as a stream (/api/live). Some links hold a stream back and deliver nothing: a temporary Cloudflare
   // link, some office networks. Then the screen asks for the same data every few seconds instead (/api/state).
-  let heard = 0, wanted = false, polling = false, pollT = null, quietT = null, asking = false, again = false;
+  // Once a link is found to hold streams back, this tab keeps asking from the start (until it is closed).
+  const KEY = 'pos-poll', remembered = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
+  let heard = 0, wanted = false, polling = remembered(), pollT = null, quietT = null, asking = false, again = false;
   function stopPoll() { clearInterval(pollT); pollT = null; clearTimeout(quietT); }
   const signedOut = () => { wanted = false; stopPoll(); if (es) es.close(); onState(null); };
   async function poll() {
@@ -24,13 +26,15 @@ const Host = (() => {
       const v = await r.json(); if (!wanted) return; heard = Date.now(); onLink(true); onState(v);
     } catch { if (wanted) onLink(false); } finally { clearTimeout(t); asking = false; if (again) { again = false; poll(); } }
   }
-  function startPoll() { polling = true; if (es) { es.close(); es = null; } clearInterval(pollT); pollT = setInterval(poll, 2500); poll(); }
+  function startPoll() { polling = true; try { sessionStorage.setItem(KEY, '1'); } catch { /* private mode */ } if (es) { es.close(); es = null; } clearInterval(pollT); pollT = setInterval(poll, 2500); poll(); }
   function connect() {
     wanted = true; heard = Date.now(); clearTimeout(quietT);
     if (polling) { startPoll(); return; }
     if (es) es.close(); const me = es = new EventSource('/api/live'); let got = false;
     me.onmessage = m => { got = true; heard = Date.now(); onLink(true); onState(JSON.parse(m.data)); };
     me.addEventListener('ping', () => { got = true; heard = Date.now(); });
+    // Draw the screen straight away, without waiting on the stream (held back on some links), then let the stream take over.
+    fetch('/api/state', { cache: 'no-store' }).then(async r => { if (es !== me || got || !wanted) return; if (r.status === 401) { signedOut(); return; } if (!r.ok) return; const v = await r.json(); if (es === me && !got && wanted) { heard = Date.now(); onLink(true); onState(v); } }).catch(() => {});
     me.onerror = () => { if (es !== me) return; onLink(false); if (me.readyState === 2) fetch('/api/live', { method: 'GET', headers: { Accept: 'text/event-stream' } }).then(r => { r.body && r.body.cancel(); if (r.status === 401) signedOut(); else setTimeout(connect, 1500); }).catch(() => setTimeout(connect, 2000)); };
     // The counter computer sends the screen at once. Nothing after 7 seconds while it answers ordinary requests: the link
     // holds streams back, so switch to asking. If it does not answer at all, it is off or restarting: keep the stream.

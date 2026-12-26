@@ -97,6 +97,20 @@ Firebase Hosting (step 6) is the simplest. If you would rather host the dashboar
 
 Do step 2 again after you update the POS, so the dashboard's report code matches the counter. After changing `ownerEmails`, run Online check.bat and step 1 again.
 
+## One address for everyone (Cloudflare Pages)
+
+With the dashboard on Cloudflare Pages, the same address can also open the POS itself: staff go to **https://kaaya-pos.pages.dev**, type their PIN and get their own screens (billing, kitchen, waiter, owner). The sales dashboard moves to **/dashboard/** on that address. The small program in `dashboard/functions` does this: it fetches the POS from the counter computer through its Cloudflare Tunnel.
+
+1. Give the counter computer a tunnel address (a named Cloudflare Tunnel, for example https://pos.your-domain.com; a temporary trycloudflare.com link changes each time it restarts).
+2. Make a secret: any 64 random letters and digits in `data/web-key.txt` on the counter computer. Restart the POS.
+3. In Cloudflare, under Workers & Pages, kaaya-pos, Settings, Variables and secrets, add the secret **POS_ORIGIN** (the tunnel address) and the secret **WEB_KEY** (the same text as web-key.txt).
+4. Publish from the dashboard folder: `npx wrangler pages deploy public --project-name kaaya-pos --branch main`.
+5. In cloud.json, set `"dashboard": "https://kaaya-pos.pages.dev/dashboard/"`.
+
+The PIN screen gets a link to the sales dashboard, and the dashboard sign-in gets a link back. When the counter computer is off, the address shows a short notice with a link to the sales dashboard, which keeps working.
+
+From the internet the guide's sample PINs (1111 and so on) do not work and are not listed: change every PIN on the counter computer first. Only for a temporary test, start the POS with `POS_TEST_LINK=1` to allow them.
+
 ## Test accounts (for testing only)
 
 To let someone try the dashboard without the owner's Google account, add email and password accounts in Firebase (Authentication, Users, Add user), then list them in `cloud.json` with their **User UID** from that list:

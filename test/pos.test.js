@@ -2,7 +2,8 @@
 // Run with: node --test
 const test = require('node:test'), assert = require('node:assert/strict'), { spawn } = require('node:child_process'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const E = require('../frontend/js/engine.js');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-')), PORT = 4700 + Math.floor(Math.random() * 200), url = `http://127.0.0.1:${PORT}`;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-')), WEB_KEY = 'k'.repeat(20) + Math.random().toString(36).slice(2).padEnd(20, 'x'), PORT = 4700 + Math.floor(Math.random() * 200), url = `http://127.0.0.1:${PORT}`;
+fs.writeFileSync(path.join(dir, 'web-key.txt'), WEB_KEY + '\n');
 let proc; const start = async () => { proc = spawn(process.execPath, [path.join(__dirname, '../backend/server.js')], { env: { ...process.env, PORT, POS_DATA: dir }, stdio: 'ignore' }); for (let i = 0; i < 60; i++) { try { await fetch(url); return; } catch { await new Promise(r => setTimeout(r, 100)); } } throw new Error('no start'); };
 const stop = sig => new Promise(r => { proc.once('exit', r); proc.kill(sig); });
 const login = async pin => { const r = await fetch(url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) }); if (!r.ok) throw new Error((await r.json()).error); return r.headers.get('set-cookie').split(';')[0]; };
@@ -322,12 +323,38 @@ test('the login page lists the sample staff only while they keep the guide PINs'
   assert.ok(!JSON.stringify(after).includes('hash'), 'no PIN hashes leave the server');
 });
 
+const viaWeb = (pin, who) => fetch(url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': who }, body: JSON.stringify({ pin }) });
+const realPin = async (pin, newPin) => { const v = await live(owner), t = (await (await fetch(url + '/api/testers')).json()).testers.find(x => x.pin === pin), s = Object.values(v.staff).find(x => x.name === t.name); assert.ok((await cmd(owner, 'staff.save', { id: s.id, name: s.name, role: s.role, pin: newPin })).ok); };
+
+test('from the internet, the guide sample PINs do not open the POS and are not listed', async () => {
+  const web = { headers: { 'CF-Connecting-IP': '203.0.113.50' } };
+  assert.deepEqual((await (await fetch(url + '/api/testers', web)).json()).testers, [], 'the live login page lists nobody');
+  assert.ok((await (await fetch(url + '/api/testers')).json()).testers.length > 0, 'in the shop the list is still there');
+  const r = await viaWeb('3333', '203.0.113.50'); assert.equal(r.status, 400); assert.match((await r.json()).error, /sample PIN/);
+  assert.ok(await login('3333'), 'the same PIN still works on the shop Wi-Fi');
+  await realPin('3333', '7319'); assert.equal((await viaWeb('7319', '203.0.113.50')).status, 200, 'once changed, it works from anywhere');
+  const k = (await viaWeb('7319', '203.0.113.50')).headers.get('set-cookie').split(';')[0];
+  const ap = await fetch(url + '/api/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: k, 'CF-Connecting-IP': '203.0.113.50' }, body: JSON.stringify({ cmd: 'order.send', args: { type: 'take', lines: [{ item: 'i104', qty: 1 }], approve: '1111' }, cid: 'web-approve-1' }) });
+  assert.equal(ap.status, 400, 'a sample owner PIN cannot approve from the internet either'); assert.match((await ap.json()).error, /sample PIN/);
+});
+
 test('behind a Cloudflare Tunnel, wrong PINs lock out that visitor only, not every device', async () => {
-  const try1 = (pin, who) => fetch(url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': who }, body: JSON.stringify({ pin }) });
+  const try1 = viaWeb; await realPin('2222', '8426');
   for (let i = 0; i < 5; i++) assert.equal((await try1('9090', '203.0.113.7')).status >= 400, true);
-  const locked = await try1('2222', '203.0.113.7'); assert.match((await locked.json()).error || '', /Too many wrong PINs/, 'the guessing visitor waits');
-  assert.equal((await try1('2222', '198.51.100.20')).status, 200, 'another visitor still signs in');
-  assert.ok(await login('2222'), 'staff on the shop Wi-Fi are not locked out either');
+  const locked = await try1('8426', '203.0.113.7'); assert.match((await locked.json()).error || '', /Too many wrong PINs/, 'the guessing visitor waits');
+  assert.equal((await try1('8426', '198.51.100.20')).status, 200, 'another visitor still signs in');
+  assert.ok(await login('8426'), 'staff on the shop Wi-Fi are not locked out either');
+});
+
+test('through the pages.dev address, visitors are told apart only with the secret key', async () => {
+  await realPin('4444', '5937');
+  const go = (pin, who, key) => fetch(url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '2a06:98c0:3600::103', 'X-Kaaya-Visitor': who, 'X-Kaaya-Key': key }, body: JSON.stringify({ pin }) });
+  for (let i = 0; i < 5; i++) assert.equal((await go('9191', '203.0.113.80', WEB_KEY)).status, 400);
+  assert.match((await (await go('5937', '203.0.113.80', WEB_KEY)).json()).error, /Too many wrong PINs/, 'the guesser waits');
+  assert.equal((await go('5937', '203.0.113.81', WEB_KEY)).status, 200, 'another visitor of the same page still signs in');
+  for (let i = 0; i < 5; i++) await go('9191', '203.0.113.90', 'wrong-key');
+  assert.match((await (await go('5937', '203.0.113.91', 'wrong-key')).json()).error, /Too many wrong PINs/, 'without the key the claimed visitor is ignored: it counts as the shared Cloudflare address');
+  const r = await go('1111', '203.0.113.82', WEB_KEY); assert.match((await r.json()).error || '', /sample PIN/, 'still internet: sample PINs stay refused');
 });
 
 test('screens on a link that holds streams back can ask for the same data, signed in only', async () => {

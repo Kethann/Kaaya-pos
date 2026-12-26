@@ -591,6 +591,13 @@ b.ok{color:var(--up)}
 /* screen size */
 .aa{font-weight:800;font-size:17px;letter-spacing:-.02em}
 .login .b{position:relative}
+/* The cafe logo on the login page: large and centred in the dark panel on wide screens, beside the name on narrow ones. */
+.login .a{grid-template-rows:minmax(0,1fr) auto;place-content:stretch;gap:24px;padding:clamp(24px,3.5vw,48px);background:radial-gradient(circle at 50% 42%,#5a3527 0,#3b2218 62%)}
+.lmark{display:grid;place-content:center;justify-items:center;gap:18px;min-height:0}
+.lmark img{width:clamp(160px,23vw,300px);height:auto;aspect-ratio:1;border-radius:22%;box-shadow:0 28px 60px -24px #000c,0 0 0 1px #ffffff1f}
+.lmark span{font-size:clamp(13px,1.15vw,16px);font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#ecdcc8;text-align:center}
+.lintro{display:grid;gap:10px}
+@media(max-width:900px){.login .a{grid-template-rows:auto auto;min-height:auto;gap:18px;padding:22px 24px 26px;place-content:end start}.lmark{grid-auto-flow:column;place-content:start;align-items:center;gap:14px;min-height:auto}.lmark img{width:clamp(60px,11vw,92px);border-radius:24%;box-shadow:0 10px 24px -12px #000c,0 0 0 1px #ffffff1f}.lmark span{text-align:left;letter-spacing:.14em;font-size:13px}}
 .pinaa{position:absolute;top:0;right:0}
 .sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
 .size{display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);min-height:64px}
@@ -1360,6 +1367,7 @@ button.pt:focus-visible .pt-top{outline:3px solid var(--bill);outline-offset:2px
 /* login: test accounts, shown only while the sample PINs are in use */
 .testers{display:grid;gap:8px;margin-top:4px;padding-top:14px;padding-bottom:20px;border-top:1px dashed var(--line)}
 .testers h3{margin:0;font-size:15px}.testers p{margin:0;font-size:13px;line-height:1.35}
+.xlink{justify-self:center;align-self:center;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--pri,#602737);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .tlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tlist button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;text-align:left;min-height:52px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
 .tlist button:active{background:var(--soft)}@media(hover:hover){.tlist button:hover{border-color:var(--pri)}}

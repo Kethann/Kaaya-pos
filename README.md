@@ -84,6 +84,8 @@ The frontend is served by the backend on purpose: tablets work over the shop Wi-
 
 While anyone still uses a sample PIN, the login screen lists them under **Test accounts**: tap a name to sign in. Each person drops off that list as soon as their PIN is changed in Manage, Users & access (or they are made inactive), so a shop that is set up shows none.
 
+Over the internet (the POS opened through a Cloudflare link instead of the shop Wi-Fi) the sample PINs do not work at all and the list is not shown, because those PINs are printed in this guide. Change every PIN on the counter computer before staff sign in from outside. For a temporary test link only, start the POS with `POS_TEST_LINK=1` to allow them.
+
 | PIN | Name | Opens |
 |---|---|---|
 | 1111 | Rohan | Owner: everything |
@@ -163,7 +165,7 @@ The server checks this, not only the screens.
 
 Before the kitchen accepts, a waiter can cancel an item alone. After that it needs a manager PIN.
 
-Each employee uses their own PIN, so every order counts for the right person. Idle devices lock after 10 minutes (Manage, Settings, More settings). The kitchen screen never locks. Manage, Staff shows who took the most orders. An order there is one Send to the kitchen.
+Each employee uses their own PIN, so every order counts for the right person. Idle devices sign out by themselves after 10 minutes (Manage, Settings, More settings). The kitchen screen never signs out by itself. Manage, Staff shows who took the most orders. An order there is one Send to the kitchen.
 
 Staff are never deleted. When someone leaves, the owner opens them in Users & access and taps Make inactive: their PIN stops working and their orders and bills stay. To bring them back, open them again and give a new PIN.
 
