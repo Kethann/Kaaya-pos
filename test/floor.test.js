@@ -1,0 +1,189 @@
+'use strict';
+// The floor plan: each area as a seating map. Rules in the engine, the map on the Tables screen, the editor in Manage.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const E = require('../frontend/js/engine.js');
+const Seed = require('../frontend/js/demo-seed.js');
+const Data = require('../frontend/js/import-export.js');
+
+function world() {
+  const S = Seed.base();
+  Seed.team.forEach(([name, role], i) => { S.staff['s' + i] = { id: 's' + i, name, role }; });
+  const as = role => Object.values(S.staff).find(s => s.role === role), logs = [];
+  const run = (role, cmd, args) => E.run(S, cmd, args, { now: Date.now(), actor: as(role), touch() {}, drop() {}, log: w => logs.push(w) });
+  const layout = area => { const p = E.plan(S, area); return { area, cols: p.cols, rows: p.rows, fix: p.fix, tables: Object.fromEntries(p.tables.map(r => [r.t.id, { x: r.x, y: r.y, shape: r.shape, rot: !!r.t.rot }])) }; };
+  return { S, run, layout, logs };
+}
+
+test('the sample floor plan is valid and every table keeps its place', () => {
+  const { S, run, layout } = world();
+  for (const a of E.areas(S)) {
+    const p = E.plan(S, a);
+    assert.ok(p.saved, `${a} has a saved plan`);
+    for (const r of p.tables) assert.deepEqual([r.x, r.y], [r.t.x, r.t.y], `${r.t.name} stays where the plan puts it`);
+    run('owner', 'floor.save', layout(a));                 // what the plan shows can always be saved again
+  }
+});
+
+test('tables without a place, or that no longer fit, are placed without overlapping', () => {
+  const { S, run } = world();
+  for (let i = 0; i < 12; i++) run('owner', 'table.save', { name: 'N' + i, area: 'Terrace', seats: [1, 2, 4, 6, 8, 12][i % 6], shape: ['stool', 'round', 'square', 'long', 'booth', 'sofa'][i % 6] });
+  S.tables.T1.seats = 12;                                   // grew: no longer fits where it was
+  for (const a of E.areas(S)) {
+    const p = E.plan(S, a), boxes = [...p.fix, ...p.tables];
+    assert.equal(p.tables.length, Object.values(S.tables).filter(t => t.area === a).length, `every table of ${a} is on the plan`);
+    boxes.forEach((x, i) => boxes.slice(i + 1).forEach(y => assert.ok(!E.overlap(x, y), `${a}: nothing overlaps`)));
+    p.tables.forEach(r => assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= p.cols && r.y + r.h <= p.rows, `${r.t.name} is inside ${a}`));
+  }
+});
+
+test('saving a layout checks overlaps, edges, shapes and who may do it', () => {
+  const { S, run, layout, logs } = world();
+  const L = layout('Main hall');
+  assert.throws(() => run('owner', 'floor.save', { ...L, tables: { ...L.tables, T2: { ...L.tables.T1 } } }), /T1 and T2 overlap/);
+  assert.throws(() => run('owner', 'floor.save', { ...L, tables: { ...L.tables, T1: { ...L.tables.T1, x: L.cols - 1 } } }), /T1 does not fit/);
+  assert.throws(() => run('owner', 'floor.save', { ...L, tables: { ...L.tables, T1: { ...L.tables.T1, shape: 'triangle' } } }), /Choose a shape/);
+  assert.throws(() => run('owner', 'floor.save', { ...L, fix: [{ k: 'rocket', x: 0, y: 0, w: 1, h: 1 }] }), /what the fixture is/);
+  assert.throws(() => run('owner', 'floor.save', { ...L, fix: [{ k: 'door', x: 1, y: 2, w: 2, h: 1 }] }), /overlap/);
+  const { T1, ...rest } = L.tables; assert.throws(() => run('owner', 'floor.save', { ...L, tables: rest }), /Place T1/);
+  assert.throws(() => run('owner', 'floor.save', { ...L, cols: 3 }), /width is not valid/);
+  assert.throws(() => run('waiter', 'floor.save', L), /cannot do that/);
+  assert.throws(() => run('cashier', 'floor.save', L), /cannot do that/);
+  run('manager', 'floor.save', { ...L, tables: { ...L.tables, T1: { ...L.tables.T1, shape: 'round' } } });
+  assert.equal(S.tables.T1.shape, 'round'); assert.match(logs.at(-1), /Changed the layout of Main hall/);
+  S.meta.settings.access = { tables: { manager: false } };   // the owner can stop managers editing tables and the plan
+  assert.throws(() => run('manager', 'floor.save', L), /cannot do that/);
+});
+
+test('editing a table keeps its place; moving it to another area places it again', () => {
+  const { S, run } = world();
+  const { x, y } = S.tables.T3;
+  run('manager', 'table.save', { id: 'T3', name: 'T3', area: 'Main hall', seats: 4 });
+  assert.deepEqual([S.tables.T3.x, S.tables.T3.y, S.tables.T3.shape], [x, y, 'square']);
+  run('manager', 'table.save', { id: 'T3', name: 'T3', area: 'Bar counter', seats: 4 });
+  assert.equal(S.tables.T3.x, undefined);
+  const p = E.plan(S, 'Bar counter'), r = p.tables.find(q => q.t.id === 'T3'); assert.ok(r && Number.isInteger(r.x), 'placed on the bar plan');
+});
+
+test('renaming an area moves its tables and its plan', () => {
+  const { S, run } = world();
+  assert.throws(() => run('owner', 'floor.save', { area: 'Family room', rename: 'main HALL' }), /already exists/);
+  assert.throws(() => run('owner', 'floor.save', { area: 'Nowhere', rename: 'X' }), /no tables/);
+  run('owner', 'floor.save', { area: 'Family room', rename: 'Party hall' });
+  assert.deepEqual(E.areas(S), ['Main hall', 'Bar counter', 'Party hall']);
+  assert.ok(E.plan(S, 'Party hall').saved, 'the plan came along');
+  assert.equal(Object.values(S.tables).filter(t => t.area === 'Family room').length, 0);
+});
+
+test('a backup keeps the floor plan', () => {
+  const { S } = world();
+  const b = Data.readBackup(Data.backupText(JSON.parse(JSON.stringify(Object.fromEntries(Data.KINDS.map(k => [k, S[k]])))), [], Date.now()));
+  assert.deepEqual(b.data.meta.floor, S.meta.floor);
+  assert.equal(b.data.tables.T8.shape, 'long');
+});
+
+/* the screens */
+const source = name => fs.readFileSync(path.join(__dirname, '../frontend/js', name), 'utf8');
+function app() {
+  const root = { classList: { add() {}, remove() {} } }, notices = [];
+  const context = vm.createContext({
+    Engine: E, Data, console, Date, setTimeout, clearTimeout, setInterval() {}, localStorage: { getItem() { return null; }, setItem() {} },
+    document: { querySelector: q => q === '#app' ? root : null, querySelectorAll: () => [], addEventListener() {}, documentElement: { style: {} }, activeElement: null, getElementById: () => null },
+    navigator: {}, window: {}, Host: { demo: true, photos: i => `/photo/${i.id}`, start() {}, ask: async () => ({}), cmd: async () => ({}) }, notices
+  });
+  vm.runInContext(source('dom.js'), context);
+  vm.runInContext('paint = (el, html) => { el.html = flat(html); }; toast = message => notices.push(message);', context);
+  vm.runInContext(source('menu-view.js'), context);
+  const code = source('app.js');
+  vm.runInContext(code.slice(0, code.lastIndexOf('}')) + `
+    globalThis.ui = { U, ACT, view: s => { V = s; }, render: f => flat(f()), Floor, Order, PAGES, Modal, layBoxes, layHits };
+  }`, context);
+  const S = Seed.base(); Seed.team.forEach(([name, role], i) => { S.staff['s' + i] = { id: 's' + i, name, role }; });
+  const as = role => Object.values(S.staff).find(s => s.role === role);
+  return { ...context.ui, S, as, notices, see: role => context.ui.view(E.view(S, as(role))) };
+}
+
+test('the Tables screen draws each area as a map, with shapes, chairs and states', () => {
+  const a = app(), now = Date.now();
+  E.run(a.S, 'order.send', { type: 'dine', table: 'T7', guests: 5, lines: [{ item: 'i104', qty: 2 }] }, { now: now - 30 * 6e4, actor: a.as('waiter'), touch() {}, drop() {}, log() {} });
+  a.see('waiter');
+  let html = a.render(a.Floor);
+  for (const area of ['Main hall', 'Bar counter', 'Family room']) assert.ok(html.includes(`>${area}</h2>`), area);
+  assert.match(html, /class="pt long sent late[^"]*"[^>]*data-do="open:o:[^"]+"/, 'T7: a long table, sent, and late, opening its order');
+  assert.match(html, /class="pt round free/); assert.match(html, /class="pt booth free/);
+  assert.equal((html.match(/data-k="pT2"[\s\S]*?<\/button>/)[0].match(/class="ch"/g) || []).length, 2, 'T2 has two chairs');
+  assert.match(html, /class="fx bar /); assert.match(html, /Entrance/);
+  assert.match(html, /4 of 8 free|7 of 8 free/);
+  a.ACT.farea('1'); html = a.render(a.Floor);
+  assert.ok(!html.includes('>Main hall</h2>') && html.includes('>Bar counter</h2>'), 'one area at a time');
+  a.ACT.fview('cards'); html = a.render(a.Floor);
+  assert.match(html, /class="tabs-t"/); assert.ok(!html.includes('class="plan '), 'cards instead of the map');
+  assert.match(html, /<span class="tok">Token<\/span>|New takeaway/);
+});
+
+test('the floor plan editor shows overlaps and refuses to save them', () => {
+  const a = app(); a.see('owner'); a.U.tab = 'tables';
+  let html = a.render(a.PAGES.tables);
+  assert.match(html, /Tables &#38; floor plan/); assert.match(html, /data-ed="t:T1"/); assert.match(html, /Save layout/);
+  const t1 = a.U.lay.d.tables.T1, t2 = a.U.lay.d.tables.T2; t2.x = t1.x; t2.y = t1.y; a.U.lay.dirty = true;
+  html = a.render(a.PAGES.tables);
+  assert.match(html, /T1 and T2 overlap/); assert.match(html, /class="pt round ed  bad"/);
+  a.ACT.lsave(); assert.match(a.notices.at(-1), /overlap/);
+  a.ACT.lauto(); assert.equal(a.layHits().length, 0, 'Arrange for me clears overlaps');
+  a.ACT.lfix('plant'); assert.equal(a.U.lay.d.fix.at(-1).k, 'plant'); assert.equal(a.layHits().length, 0, 'a new fixture goes to a free spot');
+  a.ACT.lsel('t:T7'); a.ACT.lshape('booth'); assert.equal(a.layHits().length, 0, 'a bigger shape finds room');
+  a.ACT.lundo(); assert.equal(a.U.lay.dirty, false);
+});
+
+test('a big table can seat separate groups, each with its own order and bill', () => {
+  const w = world(), line = [{ item: 'i104', qty: 1 }], O = id => w.S.orders[id];
+  const a = w.run('waiter', 'order.send', { type: 'dine', table: 'T7', guests: 2, lines: line });
+  assert.equal(a.where, 'T7', 'one group keeps the plain table name');
+  const b = w.run('waiter', 'order.send', { type: 'dine', table: 'T7', part: 'new', guests: 3, lines: line });
+  assert.notEqual(b.order, a.order); assert.equal(b.where, 'T7-B'); assert.equal(O(a.order).part, 'A', 'the first group becomes A');
+  assert.equal(w.run('waiter', 'order.send', { type: 'dine', table: 'T7', part: 'A', lines: line }).order, a.order, 'more food for group A');
+  assert.throws(() => w.run('waiter', 'order.send', { type: 'dine', table: 'T7', lines: line }), /2 groups/);
+  assert.throws(() => w.run('waiter', 'order.send', { type: 'dine', table: 'T7', part: 'Z', lines: line }), /Choose a group/);
+  assert.deepEqual(E.ordersAt(w.S, 'T7').map(o => o.part), ['A', 'B']);
+  assert.ok(E.tickets(w.S, '').cooking.some(t => t.title === 'T7-B'), 'the kitchen sees which group');
+  // group B pays alone; A is still open
+  const total = E.price(E.unbilled(O(b.order)), w.S.meta.settings).total;
+  w.run('cashier', 'bill.pay', { order: b.order, payments: [{ m: 'cash', amt: total }] });
+  const paid = Object.values(w.S.bills).find(x => x.order === b.order); assert.equal(paid.where, 'T7-B'); assert.deepEqual(E.ordersAt(w.S, 'T7').map(o => o.part), ['A']);
+  // a third group gets the free letter, and can join A to share one bill
+  const c = w.run('waiter', 'order.send', { type: 'dine', table: 'T7', part: 'new', lines: line }); assert.equal(c.where, 'T7-B');
+  const j = w.run('waiter', 'order.move', { order: c.order, table: 'T7', into: a.order }); assert.equal(j.order, a.order); assert.equal(O(c.order), undefined);
+  // a group moving to a busy table chooses: join (default when one group) or sit apart
+  w.run('waiter', 'order.send', { type: 'dine', table: 'T1', lines: line });
+  const apart = w.run('waiter', 'order.move', { order: a.order, table: 'T1', apart: true }); assert.equal(apart.where, 'T1-B');
+  assert.deepEqual(E.ordersAt(w.S, 'T7'), []); assert.deepEqual(E.ordersAt(w.S, 'T1').map(o => o.part), ['A', 'B']);
+  assert.throws(() => w.run('waiter', 'order.move', { order: a.order, table: 'T1' }), /same table/);
+  const solo = w.run('waiter', 'order.move', { order: a.order, table: 'T3' }); assert.equal(solo.where, 'T3', 'an empty table drops the letter');
+  // cancelling a paid bill while new guests sit there brings it back as its own group
+  w.run('waiter', 'order.send', { type: 'dine', table: 'T7', lines: line });
+  w.run('owner', 'bill.cancel', { bill: paid.id, reason: 'Wrong table' });
+  assert.equal(E.ordersAt(w.S, 'T7').length, 2); assert.ok(E.ordersAt(w.S, 'T7').every(o => o.part));
+  // at most six groups
+  for (let i = 0; i < 4; i++) w.run('waiter', 'order.send', { type: 'dine', table: 'T7', part: 'new', lines: line });
+  assert.throws(() => w.run('waiter', 'order.send', { type: 'dine', table: 'T7', part: 'new', lines: line }), /6 groups/);
+});
+
+test('the Tables screen shows each group on a shared table and opens the right one', () => {
+  const a = app(), ctx = { now: Date.now() - 5 * 6e4, actor: a.as('waiter'), touch() {}, drop() {}, log() {} };
+  const g1 = E.run(a.S, 'order.send', { type: 'dine', table: 'T8', guests: 2, lines: [{ item: 'i104', qty: 1 }] }, ctx);
+  a.see('waiter'); let html = a.render(a.Floor);
+  assert.match(html, new RegExp(`data-k="pT8" data-do="open:o:${g1.order}"`), 'one group: the table opens its order');
+  E.run(a.S, 'order.send', { type: 'dine', table: 'T8', part: 'new', guests: 2, lines: [{ item: 'i104', qty: 1 }] }, ctx);
+  a.see('waiter'); html = a.render(a.Floor);
+  assert.match(html, /class="pt long [^"]*multi[^"]*" data-k="pT8" data-do="groups:T8"/, 'two groups: the table asks which');
+  assert.match(html, /<small class="grps"><i class="g sent [^"]*">A<\/i><i class="g sent [^"]*">B<\/i><\/small>/);
+  assert.match(html, /T8-A[\s\S]*T8-B|T8-B[\s\S]*T8-A/, 'Do next names the groups');
+  a.ACT.groups('T8'); a.U.modal = { t: 'groups', table: 'T8' }; const sheet = a.render(a.Modal);
+  assert.match(sheet, /2 groups at this table · 4 of 6 seats taken/); assert.match(sheet, /data-do="open:t:T8:\+"/); assert.equal((sheet.match(/class="grp-row/g) || []).length, 2);
+  a.ACT.open('t', 'T8', '+'); assert.equal(a.U.key, 't:T8:+'); assert.equal(a.U.modal, null);
+  const order = a.render(a.Order); assert.match(order, /<h1>T8, new group<\/h1>/); assert.match(order, /<b class="num" aria-label="2 guests">2<\/b>/, 'two of the free seats');
+  a.U.key = 'o:' + g1.order; assert.match(a.render(a.Order), /<h1>T8-A<\/h1>[\s\S]*data-do="open:t:T8:\+"/, 'an open group offers New group');
+});

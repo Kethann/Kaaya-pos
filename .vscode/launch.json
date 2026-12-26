@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "POS with sample orders (demo)", "type": "node", "request": "launch", "program": "${workspaceFolder}/backend/server.js", "args": ["--demo"], "runtimeArgs": ["--disable-warning=ExperimentalWarning"], "console": "integratedTerminal", "serverReadyAction": { "pattern": "On this computer\\s+(http://\\S+)", "uriFormat": "%s", "action": "openExternally" } },
+    { "name": "POS for real use", "type": "node", "request": "launch", "program": "${workspaceFolder}/backend/server.js", "runtimeArgs": ["--disable-warning=ExperimentalWarning"], "console": "integratedTerminal", "serverReadyAction": { "pattern": "On this computer\\s+(http://\\S+)", "uriFormat": "%s", "action": "openExternally" } }
+  ]
+}
