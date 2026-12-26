@@ -6,3 +6,4 @@ dashboard/.firebase/
 dashboard/firestore.rules
 dashboard/.firebaserc
 dashboard/public/firebase-config.json
+.wrangler/

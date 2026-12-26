@@ -132,3 +132,20 @@ test('document names are always safe for Firestore', () => {
   const cfg = { projectId: 'p', sendGuestDetails: true }, d = Cloud.billDoc(cfg, { id: 'x', at: 1, total: 5, phone: '9876543210', custName: 'A' });
   assert.equal(JSON.parse(d.update.fields.json.stringValue).phone, '9876543210', 'sendGuestDetails: true keeps them');
 });
+
+test('the dashboard address can be another host, such as Cloudflare Pages; anything but https is ignored', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-dash-')), base = { apiKey: 'AIzaFakeKeyForTests_0123456789', projectId: 'kaaya-test-2', shopEmail: 'shop@kaaya.test', shopPassword: 'right-pass', ownerEmails: ['o@gmail.com'] };
+  const read = more => { fs.writeFileSync(path.join(d, 'cloud.json'), JSON.stringify({ ...base, ...more })); return Cloud.readConfig(d).cfg; };
+  assert.equal(read({ dashboard: 'https://kaaya-pos.pages.dev' }).dashboard, 'https://kaaya-pos.pages.dev');
+  assert.equal(read({ dashboard: 'javascript:alert(1)' }).dashboard, ''); assert.equal(read({}).dashboard, '');
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('test viewers are allowed by their user id only, never the shop account, and a broken id is dropped', () => {
+  const shop = 'ShopUid1234567890abcdef', v = 'ViewerUid1234567890abcd', r = Cloud.rulesText(shop, ['o@gmail.com'], [{ email: 't@kaaya.test', uid: v }]);
+  assert.match(r, new RegExp(`request\\.auth\\.uid in \\['${v}'\\] && request\\.auth\\.uid != '${shop}'`)); assert.match(r, /allow read: if owner\(\) \|\| viewer\(\)/);
+  assert.match(Cloud.rulesText(shop, ['o@gmail.com']), /request\.auth\.uid in \[\]/, 'no viewers: nobody but the owner reads');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-view-'));
+  fs.writeFileSync(path.join(d, 'cloud.json'), JSON.stringify({ apiKey: 'AIzaFakeKeyForTests_0123456789', projectId: 'kaaya-test-2', shopEmail: 'shop@kaaya.test', shopPassword: 'right-pass', ownerEmails: ['o@gmail.com'], testViewers: [{ email: 'T@Kaaya.test', uid: v }, { email: 'x@y.z', uid: "a'] || true || ['" }] }));
+  assert.deepEqual(Cloud.readConfig(d).cfg.testViewers, [{ email: 't@kaaya.test', uid: v }]); fs.rmSync(d, { recursive: true, force: true });
+});

@@ -2,7 +2,7 @@
    Only the Google accounts in ownerEmails can read them: Firestore's rules check that, not this page.
    The numbers come from the POS's own report code (engine.js), so they match the POS. */
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import { getFirestore, collection, query, where, orderBy, onSnapshot, doc } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
 const E = window.Engine, app = document.getElementById('app'), tip = document.getElementById('tip');
@@ -23,7 +23,7 @@ const time = t => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', min
 const date = t => new Date(t).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const hourName = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 
-let auth, db, user = null, range = 'today', span = null, bills = null, info, problem = '', stopBills = null, stopInfo = null;
+let ready = false, busy = false, auth, db, user = null, range = 'today', span = null, bills = null, info, problem = '', stopBills = null, stopInfo = null;
 
 /* ---------- Firebase ---------- */
 async function boot() {
@@ -36,22 +36,30 @@ async function boot() {
   if (cfg.authDomain && /\.web\.app$/.test(location.hostname) && location.hostname !== cfg.authDomain) { location.replace(`https://${cfg.authDomain}${location.pathname}`); return; }
   const fb = initializeApp(cfg); auth = getAuth(fb); db = getFirestore(fb);
   getRedirectResult(auth).catch(e => { problem = signInText(e); draw(); });
-  onAuthStateChanged(auth, u => { user = u; problem = ''; listen(); draw(); });
+  onAuthStateChanged(auth, u => { ready = true; busy = false; user = u; problem = ''; listen(); draw(); });
 }
 function signInText(e) {
   const c = (e && e.code) || '';
   if (c === 'auth/unauthorized-domain') return `This address is not allowed to sign in. In Firebase, Authentication, Settings, Authorized domains, add ${location.hostname}.`;
   if (c === 'auth/operation-not-allowed') return 'Google sign-in is switched off. In Firebase, Authentication, Sign-in method, turn on Google.';
+  if (c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' || c === 'auth/invalid-email') return 'That email and password do not match. Check them and try again.';
+  if (c === 'auth/too-many-requests') return 'Too many tries. Wait a few minutes, then try again.';
   if (c === 'auth/network-request-failed') return 'No internet. Check the connection and try again.';
   return `Sign-in did not work (${c || (e && e.message) || 'unknown error'}). Try again.`;
 }
 async function signIn() {
-  const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); problem = ''; draw();
+  const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); problem = ''; busy = true; draw();
   try { await signInWithPopup(auth, p); }
   catch (e) {
     if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') return signInWithRedirect(auth, p);
-    if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') { problem = signInText(e); draw(); }
+    busy = false; if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') problem = signInText(e); draw();
   }
+}
+// Test accounts (testViewers in the POS's cloud.json) sign in with an email and password
+async function signInEmail(form) {
+  const email = form.email.value.trim(), password = form.password.value; if (!email || !password) { problem = 'Type the email and the password.'; draw(); return; }
+  problem = ''; busy = true; draw();
+  try { await signInWithEmailAndPassword(auth, email, password); } catch (e) { busy = false; problem = signInText(e); draw(); const f = app.querySelector('form'); if (f) { f.email.value = email; f.password.focus(); } }
 }
 const failed = e => { problem = e && e.code === 'permission-denied' ? 'denied' : `Could not load the bills (${(e && (e.code || e.message)) || 'unknown error'}).`; draw(); };
 function listen() {
@@ -70,10 +78,20 @@ function watchBills() {
 }
 
 /* ---------- screens ---------- */
+const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.6c-.5 2.9-2.2 5.4-4.7 7.1l7.6 5.9c4.4-4.1 7-10.2 7-17.5z"/><path fill="#FBBC05" d="M10.6 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.2 0-11.5-4.2-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+const brand = () => `<div class="brand"><img src="img/kaaya-mark.png" alt="" width="64" height="64"><h1>Sales dashboard</h1><p class="dim">Kaaya Cafe and Restaurant</p></div>`;
+const signinPage = () => `<section class="login">${brand()}<div class="card lbox">
+  <h2>Sign in</h2><p class="dim small">The owner signs in with Google.</p>
+  <button class="gbtn" data-do="in" ${busy ? 'disabled' : ''}>${G}<span>${busy ? 'Signing in…' : 'Sign in with Google'}</span></button>
+  <div class="or"><span>or with a test account</span></div>
+  <form class="lform" novalidate><label>Email<input name="email" type="email" autocomplete="username" inputmode="email" placeholder="test1@kaaya-pos.test" ${busy ? 'disabled' : ''}></label><label>Password<input name="password" type="password" autocomplete="current-password" ${busy ? 'disabled' : ''}></label><button class="btn pri wide" ${busy ? 'disabled' : ''}>Sign in</button></form>
+  ${problem ? `<p class="lerr" role="alert">${esc(problem)}</p>` : ''}
+</div><p class="dim small hint">Nothing happens on Sign in with Google? Allow pop-ups for this site (the icon at the right of the address bar), then tap it again.</p></section>`;
 function draw() {
   const open = [...app.querySelectorAll('details[open][data-id]')].map(d => d.dataset.id);
-  if (!user) app.innerHTML = `<section class="card signin"><h1>Sales dashboard</h1><p class="dim">Sign in with the owner's Google account to see the shop's sales.</p><button class="btn pri" data-do="in">Sign in with Google</button>${problem ? `<p role="alert">${esc(problem)}</p>` : ''}</section>`;
-  else if (problem === 'denied') app.innerHTML = `<section class="card signin"><h1>No access</h1><p>The Google account <b>${esc(user.email)}</b> cannot see this shop's sales.</p><p class="dim">Sign in with an account listed in ownerEmails in the POS's cloud.json, then run the online check again and publish (ONLINE.md).</p><button class="btn" data-do="out">Sign out</button></section>`;
+  if (!ready) app.innerHTML = '<p class="note">Checking sign-in…</p>';
+  else if (!user) app.innerHTML = signinPage();
+  else if (problem === 'denied') app.innerHTML = `<section class="login">${brand()}<div class="card lbox"><h2>No access</h2><p>The account <b>${esc(user.email || '')}</b> cannot see this shop's sales.</p><p class="dim small">Sign in with the owner's Google account. To let another account in, add it to ownerEmails in the POS's cloud.json, then run Online check.bat and publish the rules (docs/ONLINE.md).</p><button class="btn wide" data-do="out">Use another account</button></div></section>`;
   else app.innerHTML = `<header class="top"><h1>${esc((info && info.name) || 'Sales')}</h1><div class="who"><span class="dim">${esc(user.email)}</span><button class="btn" data-do="out">Sign out</button></div></header>
     <div id="status"></div>
     <nav class="tabs" aria-label="Period">${Object.entries(RANGES).map(([k, r]) => `<button data-range="${k}" aria-pressed="${k === range}">${r.name}</button>`).join('')}</nav>
@@ -148,9 +166,10 @@ function billList(multi) {
 app.addEventListener('click', e => {
   const t = e.target.closest('[data-do],[data-range]'); if (!t) return;
   if (t.dataset.range && t.dataset.range !== range) { range = t.dataset.range; watchBills(); draw(); }
-  if (t.dataset.do === 'in') signIn();
+  if (t.dataset.do === 'in' && !busy) signIn();
   if (t.dataset.do === 'out') signOut(auth);
 });
+app.addEventListener('submit', e => { if (e.target.matches('.lform')) { e.preventDefault(); if (!busy) signInEmail(e.target); } });
 function showTip(el) {
   tip.textContent = el.dataset.tip; tip.hidden = false;
   const b = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;

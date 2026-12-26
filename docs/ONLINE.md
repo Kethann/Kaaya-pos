@@ -93,8 +93,19 @@ Firebase Hosting (step 6) is the simplest. If you would rather host the dashboar
    - **GitHub Pages:** make a new repository, **Add file, Upload files**, and add the files from `dashboard\public`. Then **Settings, Pages**: Source **Deploy from a branch**, branch `main`, folder `/ (root)`, **Save**. The address is like `https://your-name.github.io/kaaya-sales/`. On a free GitHub account the repository must be public: anyone could read the page's code, but no sales data or password is in it.
 3. Allow that address to sign in: in Firebase, **Authentication, Settings, Authorized domains, Add domain**, and type the address without `https://`, such as `kaaya-sales.pages.dev` or `your-name.github.io`.
 4. Open the address on your phone and sign in with Google.
+5. So the POS window shows the right link, add the address to `data\cloud.json`: `"dashboard": "https://kaaya-sales.pages.dev",`
 
 Do step 2 again after you update the POS, so the dashboard's report code matches the counter. After changing `ownerEmails`, run Online check.bat and step 1 again.
+
+## Test accounts (for testing only)
+
+To let someone try the dashboard without the owner's Google account, add email and password accounts in Firebase (Authentication, Users, Add user), then list them in `cloud.json` with their **User UID** from that list:
+
+```json
+"testViewers": [{ "email": "test1@kaaya-pos.test", "uid": "the User UID" }]
+```
+
+Run Online check.bat and publish the rules again (step 6, or step 1 of the Pages section). They sign in with the email form under the Google button. They can read every sale, so before giving the POS to a client: remove `testViewers`, delete those users in Firebase, and publish the rules again.
 
 ## When something is wrong
 

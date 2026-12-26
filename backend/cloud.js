@@ -26,7 +26,10 @@ function readConfig(dir) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { file, problems: ['cloud.json should hold one { ... } block.'] };
   if (c.enabled === false) return { off: true, file, disabled: true };
   const p = [], str = k => typeof c[k] === 'string' ? c[k].trim() : '';
-  const cfg = { apiKey: str('apiKey'), projectId: str('projectId'), shopEmail: str('shopEmail').toLowerCase(), shopPassword: typeof c.shopPassword === 'string' ? c.shopPassword : '', ownerEmails: Array.isArray(c.ownerEmails) ? c.ownerEmails.map(x => String(x).trim().toLowerCase()).filter(Boolean) : [], sendGuestDetails: c.sendGuestDetails === true };
+  const cfg = { apiKey: str('apiKey'), projectId: str('projectId'), shopEmail: str('shopEmail').toLowerCase(), shopPassword: typeof c.shopPassword === 'string' ? c.shopPassword : '', ownerEmails: Array.isArray(c.ownerEmails) ? c.ownerEmails.map(x => String(x).trim().toLowerCase()).filter(Boolean) : [], sendGuestDetails: c.sendGuestDetails === true,
+    // optional, for testing: accounts that may read the sales with an email and password. Allowed by their Firebase user id, never by email
+    testViewers: Array.isArray(c.testViewers) ? c.testViewers.filter(v => v && typeof v.uid === 'string' && /^[A-Za-z0-9]{20,40}$/.test(v.uid)).map(v => ({ email: String(v.email || '').trim().toLowerCase(), uid: v.uid })) : [],
+    dashboard: typeof c.dashboard === 'string' && /^https:\/\/[^\s]+$/.test(c.dashboard.trim()) ? c.dashboard.trim() : '' };   // optional: the dashboard's address when it is not on Firebase Hosting
   if (!/^[\w-]{20,80}$/.test(cfg.apiKey)) p.push('apiKey: copy it from Firebase, Project settings, General, Your apps.');
   if (!/^[a-z0-9][a-z0-9-]{3,38}[a-z0-9]$/.test(cfg.projectId)) p.push('projectId: copy it from Firebase, Project settings, General (small letters, digits and hyphens).');
   if (!EMAIL.test(cfg.shopEmail) || cfg.shopEmail === TEMPLATE.shopEmail) p.push('shopEmail: the email of the shop account you added in Firebase, Authentication, Users.');
@@ -39,6 +42,7 @@ function readConfig(dir) {
 class CloudError extends Error { constructor(msg, opts = {}) { super(msg); this.status = opts.status || 0; this.fix = !!opts.fix; } }
 const authBase = () => process.env.FIREBASE_AUTH_EMULATOR_HOST ? `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com` : 'https://identitytoolkit.googleapis.com';
 const dbBase = () => process.env.FIRESTORE_EMULATOR_HOST ? `http://${process.env.FIRESTORE_EMULATOR_HOST}` : 'https://firestore.googleapis.com';
+const dashUrl = cfg => cfg.dashboard || `https://${cfg.projectId}.firebaseapp.com`;
 const docsPath = cfg => `projects/${cfg.projectId}/databases/(default)/documents`;
 
 async function call(url, init) {
@@ -142,13 +146,13 @@ function start({ db, dir, demo, info, print = console.log }) {
     on: true,
     queue(id) { enqueue.run(id); kick(); },          // called inside the bill's own save, so both are kept or neither
     fill,
-    line: () => `on, to Firebase project ${cfg.projectId}. Dashboard: https://${cfg.projectId}.firebaseapp.com`,
+    line: () => `on, to Firebase project ${cfg.projectId}. Dashboard: ${dashUrl(cfg)}`,
     stop() { stopped = true; clearTimeout(timer); }
   };
 }
 
 /* ---------- the online check: makes the Firebase files and tests every step ---------- */
-function rulesText(uid, owners) {
+function rulesText(uid, owners, viewers = []) {
   return `rules_version = '2';
 // Made by the POS online check. Only the shop's counter computer can add bills; only the owners can read them.
 service cloud.firestore {
@@ -159,8 +163,9 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.token.email in [${owners.map(e => `'${e}'`).join(', ')}];
     }
-    match /bills/{id} { allow read: if owner(); allow create, update: if shop(); }
-    match /shop/{id} { allow read: if owner(); allow create, update: if shop(); }
+    function viewer() { return request.auth != null && request.auth.uid in [${viewers.map(v => `'${v.uid}'`).join(', ')}] && request.auth.uid != '${uid}'; }
+    match /bills/{id} { allow read: if owner() || viewer(); allow create, update: if shop(); }
+    match /shop/{id} { allow read: if owner() || viewer(); allow create, update: if shop(); }
   }
 }
 `;
@@ -180,7 +185,7 @@ async function check(dir, out = process.env.POS_FIREBASE_DIR || path.join(ROOT, 
   ok('The shop account can sign in (' + cfg.shopEmail + ')');
 
   fs.mkdirSync(path.join(out, 'public'), { recursive: true });
-  fs.writeFileSync(path.join(out, 'firestore.rules'), rulesText(auth.uid, cfg.ownerEmails));
+  fs.writeFileSync(path.join(out, 'firestore.rules'), rulesText(auth.uid, cfg.ownerEmails, cfg.testViewers));
   fs.writeFileSync(path.join(out, '.firebaserc'), JSON.stringify({ projects: { default: cfg.projectId } }, null, 2) + '\n');
   fs.copyFileSync(path.join(ROOT, 'frontend', 'js', 'engine.js'), path.join(out, 'public', 'engine.js'));
   // For hosts other than Firebase (GitHub Pages, Cloudflare Pages): the public web settings only, never the shop password
@@ -197,7 +202,7 @@ async function check(dir, out = process.env.POS_FIREBASE_DIR || path.join(ROOT, 
   if (r.status === 200) { bad('The shop account can READ the data, so the POS rules are not published. Anyone with a login could read them too.'); next('Publish the rules (docs/ONLINE.md, step 6), then run this check again.'); return false; }
   if (r.status !== 403) { bad(`Could not confirm the rules (answer ${r.status}). Check the internet and run this again.`); return false; }
   ok('The rules are published: the shop can only add, the owner can read');
-  print(`\n  All good. Restart the POS: bills will go online. Owner dashboard: https://${cfg.projectId}.firebaseapp.com\n`);
+  print(`\n  All good. Restart the POS: bills will go online. Owner dashboard: ${dashUrl(cfg)}\n`);
   return true;
 }
 
