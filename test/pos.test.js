@@ -321,3 +321,21 @@ test('the login page lists the sample staff only while they keep the guide PINs'
   const after = await get(); assert.ok(!after.some(t => t.pin === '6666'), 'a saved PIN is no longer a sample, even the same number'); assert.equal(after.length, before.length - 1);
   assert.ok(!JSON.stringify(after).includes('hash'), 'no PIN hashes leave the server');
 });
+
+test('behind a Cloudflare Tunnel, wrong PINs lock out that visitor only, not every device', async () => {
+  const try1 = (pin, who) => fetch(url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': who }, body: JSON.stringify({ pin }) });
+  for (let i = 0; i < 5; i++) assert.equal((await try1('9090', '203.0.113.7')).status >= 400, true);
+  const locked = await try1('2222', '203.0.113.7'); assert.match((await locked.json()).error || '', /Too many wrong PINs/, 'the guessing visitor waits');
+  assert.equal((await try1('2222', '198.51.100.20')).status, 200, 'another visitor still signs in');
+  assert.ok(await login('2222'), 'staff on the shop Wi-Fi are not locked out either');
+});
+
+test('screens on a link that holds streams back can ask for the same data, signed in only', async () => {
+  assert.equal((await fetch(url + '/api/state')).status, 401, 'nobody reads it without a PIN');
+  const k = await login('5555'), r = await fetch(url + '/api/state', { headers: { Cookie: k } }); assert.equal(r.status, 200);
+  const asked = await r.json(), streamed = await live(k);
+  assert.deepEqual(Object.keys(asked).sort(), Object.keys(streamed).sort(), 'the same screen data as the live stream');
+  assert.equal(asked.me.role, 'kitchen'); assert.deepEqual(asked.items, {}, 'the kitchen still sees no prices');
+  const v = await live(owner), chef = Object.values(v.staff).find(s => s.role === 'kitchen');
+  assert.equal(chef.on, true, 'a screen that asks counts as online');
+});

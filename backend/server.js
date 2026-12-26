@@ -67,6 +67,10 @@ const tries = new Map();   // address -> { n, until }
 // The sample staff from the guide, while they still have the guide's PINs (those PINs are public in the README anyway).
 // The list empties by itself as each PIN is changed or the person is made inactive, so a shop that is set up shows none.
 const testers = () => Seed.team.map(([name, role, pin], i) => ({ s: S.staff['s' + i], pin })).filter(t => t.s && t.s.sample === true && !t.s.off).map(t => ({ name: t.s.name, role: t.s.role, pin: t.pin }));
+// Through a Cloudflare Tunnel every visitor arrives from cloudflared on this computer. Only then is Cloudflare's header
+// believed, so wrong PINs lock out that visitor alone, not every device. A tablet on the shop Wi-Fi cannot fake it.
+const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const clientIp = req => { const r = req.socket.remoteAddress || '', h = String(req.headers['cf-connecting-ip'] || ''); return LOOP.has(r) && /^[0-9a-fA-F.:]{3,45}$/.test(h) ? h : r; };
 function whoHas(pin, ip) {
   const t = tries.get(ip) || { n: 0, until: 0 };
   if (t.until > Date.now()) throw new E.Refused(`Too many wrong PINs. Wait ${Math.ceil((t.until - Date.now()) / 1000)} seconds.`);
@@ -77,10 +81,10 @@ function whoHas(pin, ip) {
 }
 
 /* ---------- what each screen is told ---------- */
-const screens = new Set(); let custVer = 1;                 // goes up whenever a guest is added or changed, so open Customers pages reload
+const screens = new Set(), polled = new Map(); let custVer = 1;   // polled: staff id -> last time a screen asked for /api/state (links that cannot stream)                 // goes up whenever a guest is added or changed, so open Customers pages reload
 function snapshot(who) {
   const w = who.role === 'owner' ? { url: '', key: '', ...S.meta.web, ...web } : who.role === 'manager' ? { url: S.meta.web && S.meta.web.url ? 'on' : '', ...web } : null;
-  return E.view(S, who, { web: w, on: new Set([...screens].map(c => c.staff)), custVer });
+  return E.view(S, who, { web: w, on: new Set([...[...screens].map(c => c.staff), ...[...polled].filter(([, t]) => Date.now() - t < 10000).map(([id]) => id)]), custVer });
 }
 let pending = false;
 function tell() {
@@ -211,7 +215,7 @@ const SAFE = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', '
 const server = http.createServer(async (req, res) => {
   const send = (code, obj, extra) => { res.writeHead(code, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', ...SAFE, ...extra }); res.end(JSON.stringify(obj)); };
   try {
-    const url = new URL(req.url, 'http://pos'), p = url.pathname, ip = req.socket.remoteAddress || '';
+    const url = new URL(req.url, 'http://pos'), p = url.pathname, ip = clientIp(req);
     if (p === '/api/menu' && req.method === 'GET') return send(200, E.menu(S, i => `/photo/${i.id}?v=${i.photo}`), { 'Access-Control-Allow-Origin': '*' });
     if (p.startsWith('/photo/') && req.method === 'GET') { const id = p.slice(7), ph = Object.prototype.hasOwnProperty.call(S.photos, id) && S.photos[id]; if (!ph) { res.writeHead(404, SAFE); return res.end(); } res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000', ...SAFE }); return res.end(Buffer.from(ph.data.split(',')[1], 'base64')); }
     if (p.startsWith('/api/')) {
@@ -231,6 +235,9 @@ const server = http.createServer(async (req, res) => {
       } else if (req.method === 'GET') {
         if (p === '/api/testers') return send(200, { testers: testers() });   // before sign-in: the login page lists them
         if (!ses) return send(401, { error: 'Enter your PIN.' });
+        // The same data as /api/live, asked for again and again by screens whose link holds back a live stream (a temporary
+        // Cloudflare link, some office networks). Those screens switch to this by themselves.
+        if (p === '/api/state') { polled.set(ses.who.id, Date.now()); return send(200, snapshot(ses.who)); }
         if (p === '/api/live') {
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', ...SAFE });
           const c = { res, staff: ses.who.id }; screens.add(c); tell(); req.on('close', () => { screens.delete(c); tell(); }); res.write(`retry: 1500\ndata: ${JSON.stringify(snapshot(ses.who))}\n\n`); return;
