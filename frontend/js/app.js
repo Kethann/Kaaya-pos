@@ -751,7 +751,7 @@ function draw() {
 function onState(s) {
   const first = !V; V = s; busy = false; if (!s) { Object.assign(U, { screen: '', key: null, modal: null, pay: null, done: null, side: false, pin: '', data: {}, closed: null, count: null, lay: null }); seen = null; draw(); return; }
   clockSkew = Host.demo ? 0 : s.now - Date.now(); if (first && store.get('who') !== s.me.id) { store.set('who', s.me.id); }
-  if (first) { U.drafts = store.get('drafts.' + s.me.id, {}); idle = Date.now(); }
+  if (first) { U.drafts = store.get('drafts.' + s.me.id, {}); if (!Host.demo && stale(s)) { V = null; Host.logout(); return; } used(); }
   const kots = new Set(), rd = new Set(); orders().forEach(o => o.lines.forEach(l => { const mine = !U.station || l.stn === U.station; if (l.st === 'new' && mine) kots.add(l.id); if (l.st === 'void' && !l.ack && mine) kots.add('x' + l.id); if (l.st === 'ready') rd.add(l.id); if (l.tell) rd.add('t' + l.id); }));
   if (seen && U.sound) { if (U.screen === 'kitchen' && [...kots].some(k => !seen.kots.has(k))) beep([880, 1175, 880]); else if (V.me.role !== 'kitchen' && !boss() && [...rd].some(k => !seen.rd.has(k))) { beep([660, 880]); } }
   if (seen && V.me.role !== 'kitchen' && !boss() && U.screen !== 'kitchen') { const o = orders().find(x => x.lines.some(l => l.st === 'ready' && !seen.rd.has(l.id))); if (o) toast(`Food ready for ${E.label(V, o)}`, 'ready'); }
@@ -900,10 +900,12 @@ document.addEventListener('keydown', e => {
   if (U.screen === 'order') { if (e.key === 'F2') { e.preventDefault(); send(); } else if (e.key === 'F4' && sells() && cur() && open(cur()) && !draft().length) { e.preventDefault(); startPay(cur().id); draw(); } else if (e.target.id === 'q' && e.key === 'Enter') { e.preventDefault(); const [c, n] = U.q.trim().split('*'), list = find(U.q), it = list.find(i => i.code === c) || list[0]; if (it && c) { tap(it, Math.min(99, Math.max(1, parseInt(n, 10) || 1))); U.q = e.target.value = ''; draw(); } } else if (!typing && /^[a-z0-9/]$/i.test(e.key)) $('#q').focus(); return; }
   if (typing) return; if (U.screen === 'pay' && U.pay.m === 'cash' && d) { U.pay.pad = true; ACT.cash(d); draw(); } if (U.screen === 'kitchen' && /^[1-9]$/.test(e.key)) { const b = document.querySelectorAll('.tk .go')[e.key - 1]; if (b) b.click(); }
 });
-let idle = Date.now(), tick = 0, dashT = 0; for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, () => { idle = Date.now(); }, true);
+let idle = 0, tick = 0, dashT = 0; const used = () => { idle = Date.now(); store.set('used', idle); };   // remembered on the device, so a reload or a reopened tab cannot skip the sign-out
+const lockOf = s => s.settings.lockMin == null ? 10 : s.settings.lockMin, stale = s => { const lock = lockOf(s), last = Math.max(idle, store.get('used', 0)); return s.me.role !== 'kitchen' && lock > 0 && Date.now() - last > lock * 6e4; };
+for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, used, true);
 setInterval(() => {
-  if (!V) return; const lock = V.settings.lockMin == null ? 10 : V.settings.lockMin;
-  if (!Host.demo && V.me.role !== 'kitchen' && !['board', 'guest', 'kitchen'].includes(U.screen) && lock && Date.now() - idle > lock * 6e4) return Host.logout();   // so orders count for the right person
+  if (!V) return;
+  if (['board', 'guest', 'kitchen'].includes(U.screen)) used(); else if (!Host.demo && stale(V)) return Host.logout();   // so orders count for the right person
   if (U.screen === 'kitchen' && U.sound && ++tick % 2 === 0 && E.tickets(V, U.station).cooking.some(t => t.fresh)) beep([880, 1175]);                      // keep calling until accepted
   if (U.screen === 'mine' || (U.screen === 'owner' && U.tab === 'dash' && ++dashT % 3 === 0)) refresh();
 }, 10000);
