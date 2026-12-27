@@ -1,0 +1,11 @@
+# The kaaya-pos website on Cloudflare Pages: Kaaya POS at /, Kaaya Sales at /dashboard/ (functions/[[path]].js).
+# Deploy from this folder: npx wrangler pages deploy
+name = "kaaya-pos"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+# The cloud test version of the POS (../cloud-test). It is used while the POS_ORIGIN secret says "cloud";
+# set POS_ORIGIN to the counter computer's tunnel address to use the real shop computer instead.
+[[services]]
+binding = "POS"
+service = "kaaya-pos-test"

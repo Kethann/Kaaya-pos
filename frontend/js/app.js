@@ -187,7 +187,7 @@ function Next() {
     if (late(o)) list.push([2, o.at, h`<div class="todo late" data-k="l${k}"><button class="tname" data-do="open:${goTo(o)}" aria-label="Open ${name}">${name}</button><p>Food is late<small>Waiting ${ago(Math.min(...o.lines.filter(l => l.st === 'new').map(l => l.at)))}</small></p></div>`]);
   }
   list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return h`<aside class="next"><div class="section-heading"><h2>Do next</h2><span class="section-count num">${list.length}</span></div>${drawer() && !V.shift && sells() ? h`<div class="todo"><p>The cash drawer is closed<small>Open it before taking payment</small></p><button class="btn pri" data-do="go:drawer">Open</button></div>` : ''}${list.length ? list.map(x => x[2]) : Empty('check', 'All caught up', 'Ready orders and requests appear here.')}</aside>`;
+  return h`<aside class="next"><div class="section-heading"><h2>Do next</h2><span class="section-count num">${list.length}</span></div><div class="todos">${drawer() && !V.shift && sells() ? h`<div class="todo"><p>The cash drawer is closed<small>Open it before taking payment</small></p><button class="btn pri" data-do="go:drawer">Open</button></div>` : ''}${list.length ? list.map(x => x[2]) : Empty('check', 'All caught up', 'Ready orders and requests appear here.')}</div></aside>`;
 }
 
 /* ---------- order ---------- */
@@ -737,6 +737,15 @@ function DataTab() {
 
 const PAGES = { dash: Dash, orders: Orders, guests: Guests, master: Master, menu: MenuToday, tables: TablesTab, staff: StaffTab, access: Access, analytics: Analytics, report: Report, data: DataTab, log: LogTab, settings: SettingsTab };
 const SCREENS = { floor: Floor, mine: Mine, order: Order, pay: Pay, done: Done, kitchen: Kitchen, board: Board, bills: Bills, guest: Guest, drawer: Drawer, owner: Owner };
+/* Kitchen board: tickets pack like a wall of notes, each into the column that frees up first, so short tickets leave no
+   gaps. Oldest stays first. Re-packs when tickets change, the screen turns, or the text size changes. */
+const RAIL_ROW = 2, RAIL_GAP = 14, railSeen = new WeakSet(), railWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => packRail()) : null;
+function packRail() {
+  const r = document.querySelector('.rail'); if (!r) return;
+  if (railWatch && !railSeen.has(r)) { railSeen.add(r); railWatch.observe(r); }
+  for (const t of r.children) { if (railWatch && !railSeen.has(t)) { railSeen.add(t); railWatch.observe(t); } const n = 'span ' + Math.max(1, Math.ceil((t.offsetHeight + RAIL_GAP) / RAIL_ROW)); if (t.style.gridRowEnd !== n) t.style.gridRowEnd = n; }
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => packRail());
 function draw() {
   const strip = Host.strip ? Host.strip(V, U.screen === 'guest') : '';
   if (!V) { paint(root, h`${strip}<main>${Login()}</main><div id="modal">${U.modal && U.modal.t === 'zoom' ? Modal() : ''}</div>`); return; }
@@ -745,6 +754,7 @@ function draw() {
   if (V.me.role !== 'kitchen' && !V.cats[U.cat]) U.cat = cats()[0]?.id || null;
   const body = SCREENS[U.screen]();
   paint(root, h`${strip}${nav()}${!linked ? h`<div id="net">No connection to the counter computer. Trying again. Do not close this screen.</div>` : ''}<main data-k="${U.screen}">${body}</main><div id="modal">${Modal()}</div>`);
+  packRail();
   const ph = $('#phone'); if (ph && U.pay && document.activeElement !== ph) ph.value = U.pay.phone;
   const cn = $('#cname'); if (cn && U.pay && document.activeElement !== cn) cn.value = U.pay.name;
 }

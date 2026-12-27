@@ -1,0 +1,20 @@
+# Kaaya POS, cloud test version (see worker.js). Deploy from this folder: npx wrangler deploy
+name = "kaaya-pos-test"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false          # no public address: only the kaaya-pos website reaches it, through its service binding
+preview_urls = false
+
+[assets]
+directory = "../frontend"
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "POS_ROOM"
+class_name = "PosRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PosRoom"]

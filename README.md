@@ -41,7 +41,8 @@ cafe-pos/
 ├─ package.json       npm run start | demo | test | build-exe | cloud-check
 ├─ frontend/          the screens every device opens (plain HTML, CSS and JavaScript)
 ├─ backend/           the server on the counter computer: data, devices, backups, online copy
-├─ dashboard/         the owner's online sales dashboard (Firebase Hosting)
+├─ dashboard/         the website kaaya-pos.pages.dev: Kaaya POS for everyone, Kaaya Sales for the owner
+├─ cloud-test/        the cloud test version of the POS on Cloudflare, for demos (sample data only)
 ├─ windows/           builds CafePOS.exe, plus the Windows helpers
 ├─ docs/              guides: EXE, ONLINE, WEBSITE, RESEARCH
 ├─ test/              automatic checks (node --test)
@@ -66,6 +67,8 @@ cafe-pos/
 | `backend/` | `server.js` | Saves the data, serves `frontend/` and connects the devices |
 | | `cloud.js` | The online copy: sends bills to the owner's Firebase ([docs/ONLINE.md](docs/ONLINE.md)) |
 | `dashboard/` | `firebase.json`, `public/` | The owner's dashboard and its Firestore rules. The online check fills in the rest |
+| | `functions/`, `wrangler.toml` | The kaaya-pos.pages.dev website: the POS at `/`, the dashboard at `/dashboard/` |
+| `cloud-test/` | `worker.js`, `ist.js`, `wrangler.toml` | The POS on Cloudflare for demos while the laptop is off: same rules, sample data, India time ([docs/ONLINE.md](docs/ONLINE.md)) |
 | `windows/` | `build.js`, `launcher.js` | Build `CafePOS.exe` ([docs/EXE.md](docs/EXE.md)) |
 | | `Start with Windows - ON.bat` / `OFF.bat` | Start the POS by itself when the computer starts, or stop that |
 | | `Online check.bat` | Tests the online copy step by step |
@@ -76,6 +79,8 @@ cafe-pos/
 |---|---|---|
 | Backend + frontend | The counter computer, on the shop Wi-Fi | Copy the new `backend/` and `frontend/` folders over the old ones and restart the POS. `data/` is never touched. `CafePOS.exe` needs no rebuild |
 | Dashboard | Firebase Hosting, for the owner's phone | In `dashboard/`: `npx firebase-tools@latest deploy --only firestore:rules,hosting` ([docs/ONLINE.md](docs/ONLINE.md)) |
+| Website (kaaya-pos.pages.dev) | Cloudflare Pages | In `dashboard/`: `npx wrangler pages deploy --branch main` |
+| Cloud test version | Cloudflare Workers | In `cloud-test/`: `npx wrangler deploy` (also after frontend changes) |
 | CafePOS.exe | The counter computer | Rebuild only to update Node: `npm run build-exe` |
 
 The frontend is served by the backend on purpose: tablets work over the shop Wi-Fi without internet, and the POS data never sits on a public website.
@@ -84,7 +89,7 @@ The frontend is served by the backend on purpose: tablets work over the shop Wi-
 
 While anyone still uses a sample PIN, the login screen lists them under **Test accounts**: tap a name to sign in. Each person drops off that list as soon as their PIN is changed in Manage, Users & access (or they are made inactive), so a shop that is set up shows none.
 
-Over the internet (the POS opened through a Cloudflare link instead of the shop Wi-Fi) the sample PINs do not work at all and the list is not shown, because those PINs are printed in this guide. Change every PIN on the counter computer before staff sign in from outside. For a temporary test link only, start the POS with `POS_TEST_LINK=1` to allow them.
+Over the internet (the POS opened through a Cloudflare link instead of the shop Wi-Fi) the sample PINs do not work at all and the list is not shown, because those PINs are printed in this guide. Change every PIN on the counter computer before staff sign in from outside. For a temporary test link only, start the POS with `POS_TEST_LINK=1` to allow them. The cloud test version (`cloud-test/`) holds sample data only, so it always lists them.
 
 | PIN | Name | Opens |
 |---|---|---|
