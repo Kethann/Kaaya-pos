@@ -287,6 +287,47 @@ test('downloads, imports and a full restore: checked first, never doubled', asyn
   assert.equal((await live(cash)).items.i104.name, 'Filter coffee'); assert.equal((await ask(owner, { q: 'customer', phone: '9000022222' })).customer.spent, 25200);
   assert.ok(fs.readdirSync(path.join(dir, 'backups')).some(f => f.includes('before-restore')), 'the replaced data was saved first');
 });
+test('weekly report: Monday to Sunday, compared with the week before', () => {
+  const D = require('../frontend/js/import-export.js'), sp = D.weekSpan('2026-12-31');
+  assert.equal(sp.key, '2026-12-28'); assert.equal(sp.title, '28 Dec 2026 – 3 Jan 2027'); assert.equal(D.weekSpan('2027-01-03').key, '2026-12-28', 'Sunday ends the week');
+  const S = { cats: {}, meta: {} }, bill = (day, total, m = 'cash', more = {}) => ({ at: +new Date(day + 'T13:00'), total, sub: total, disc: 0, taxable: total, cgst: 0, sgst: 0, round: 0, guests: 2, type: 'dine', payments: [{ m, amt: total }], rows: [{ name: 'Tea', cat: 'x', qty: 2, price: total / 2 }], ...more });
+  const r = D.weekly([bill('2026-12-28', 10000), bill('2027-01-03', 30000, 'upi'), bill('2027-01-04', 99900), bill('2026-12-30', 5000, 'cash', { cancelled: true })], S, '2026-12-28', { total: 20000, bills: 1 });
+  assert.equal(r.days.length, 7); assert.equal(r.total.bills, 2, 'the next Monday is not in this week'); assert.equal(r.total.total, 40000);
+  assert.equal(r.total.upi, 30000); assert.equal(r.total.cancelled, 1); assert.equal(r.best, '2027-01-03'); assert.equal(r.prev.total, 20000);
+});
+test('the weekly report email: only the owner sets it up, the password never reaches a screen, and the PDF arrives', async () => {
+  const net = require('node:net'), Weekly = require('../backend/weekly.js'); owner = await login('1111'); cash = await login('2222');
+  const got = []; const smtp = net.createServer(c => {
+    let buf = '', data = false, msg = '', step = ''; const say = l => c.write(l + '\r\n'); say('220 test');
+    c.on('data', d => { buf += d.toString(); let i; while ((i = buf.indexOf('\r\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
+      if (data) { if (l === '.') { data = false; got.push(msg); msg = ''; say('250 queued'); } else msg += l + '\r\n'; continue; }
+      if (step === 'user') { step = 'pass'; got.user = Buffer.from(l, 'base64').toString(); say('334 UGFzc3dvcmQ6'); continue; }
+      if (step === 'pass') { step = ''; say(Buffer.from(l, 'base64').toString() === 'abcdefghijklmnop' ? '235 ok' : '535 bad'); continue; }
+      if (/^EHLO/.test(l)) { say('250-test'); say('250 AUTH LOGIN'); } else if (l === 'AUTH LOGIN') { step = 'user'; say('334 VXNlcm5hbWU6'); } else if (l === 'DATA') { data = true; say('354 go'); } else if (l === 'QUIT') { say('221 bye'); c.end(); } else say('250 ok'); } });
+  }); await new Promise(r => smtp.listen(0, '127.0.0.1', r)); const port = smtp.address().port;
+  const wait = async f => { for (let i = 0; i < 300; i++) { const v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out'); };
+  const set = (c, a) => cmd(c, 'mail.set', a), cfg = { to: 'Owner@Example.com, partner@example.com', user: 'cafe@example.com', pass: 'abcd efgh ijkl mnop', host: '127.0.0.1', port };
+  assert.match((await set(cash, cfg)).error, /cannot do that/); assert.equal((await live(cash)).mail, undefined, 'only the owner sees it');
+  assert.match((await set(owner, { ...cfg, to: 'nobody' })).error, /not an email address/); assert.match((await set(owner, { ...cfg, pass: '' })).error, /app password/);
+  assert.match((await cmd(owner, 'mail.send', {})).error, /Set up the weekly email first/);
+  assert.ok((await set(owner, cfg)).ok); const v = (await live(owner)).mail;
+  assert.deepEqual(v.to, ['owner@example.com', 'partner@example.com']); assert.equal(v.on, true); assert.equal(v.pass, true); assert.ok(v.next > Date.now(), 'the first report goes next Monday');
+  assert.ok(!JSON.stringify(await live(owner)).includes('abcdefgh'), 'the password never reaches a screen');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'mail.json'), 'utf8')).pass, 'abcdefghijklmnop', 'kept on the counter computer only, spaces taken out');
+  assert.ok((await cmd(owner, 'mail.send', {})).ok);
+  const sent = await wait(async () => { const m = (await live(owner)).mail; return m.last && !m.busy && m; }); assert.equal(sent.error, '');
+  assert.equal(got.length, 1); assert.equal(got.user, 'cafe@example.com'); const m = got[0];
+  assert.match(m, /^To: owner@example\.com, partner@example\.com$/m); assert.match(m, /^Subject: =\?UTF-8\?B\?/m);
+  const subject = Buffer.from(/^Subject: =\?UTF-8\?B\?(.*)\?=$/m.exec(m)[1], 'base64').toString(); assert.match(subject, /^Kaaya Cafe and Restaurant: weekly sales, \d+ \w{3}/);
+  const part = type => { const i = m.indexOf('Content-Type: ' + type); return Buffer.from(m.slice(m.indexOf('\r\n\r\n', i) + 4, m.indexOf('\r\n--', i)).replace(/\s+/g, ''), 'base64'); };
+  assert.match(part('text/plain').toString(), /weekly sales report/); assert.match(part('text/html').toString(), /Weekly sales report/);
+  if (Weekly.browser()) { assert.equal(part('application/pdf').slice(0, 5).toString(), '%PDF-', 'the PDF is attached'); assert.ok(fs.readdirSync(path.join(dir, 'reports')).some(n => /-weekly-\d{4}-\d\d-\d\d\.pdf$/.test(n)), 'and kept on this computer'); }
+  assert.ok((await post(owner, '/api/ask', { q: 'audit' })).audit.some(r => /Weekly report for .* emailed to owner@example\.com/.test(r.what)), 'the history records it');
+  // a wrong password is reported to the owner
+  assert.ok((await set(owner, { ...cfg, pass: 'wrongpass99' })).ok); assert.ok((await cmd(owner, 'mail.send', {})).ok);
+  const bad = await wait(async () => { const x = (await live(owner)).mail; return x.error && !x.busy && x; }); assert.match(bad.error, /did not accept/);
+  assert.ok((await set(owner, { off: true })).ok); assert.equal((await live(owner)).mail.on, false); smtp.close();
+});
 test('the daily backup copy: the owner picks a Google Drive folder, every day has one file, and any file restores', async () => {
   owner = await login('1111'); cash = await login('2222');
   const zlib = require('node:zlib'), wait = async f => { for (let i = 0; i < 100; i++) { const v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out'); };

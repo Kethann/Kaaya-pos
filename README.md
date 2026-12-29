@@ -108,6 +108,7 @@ Over the internet (the POS opened through a Cloudflare link instead of the shop 
 
 - **Counter:** take orders and bill. The cash drawer is off; the owner can switch it on in Settings, More settings. Type an item code and Enter to add it. `306*2` adds two. F2 sends, F4 opens the bill, Esc goes back.
 - **Waiter:** tap a free table, tap how many guests are sitting, then tap items and Send. The − and + next to the table name change the guests later; an order already sent saves the new number by itself.
+- **Orders from the counter:** the counter can take table and takeaway orders too. Food ready from a counter table order alerts every waiter (anyone can serve it); a counter takeaway alerts the counter.
 - **Food ready:** only the person who took the order gets the alert. A card opens at the top of their screen with the table, the dishes and a **Served** button (**Handed over** for takeaway). After 10 seconds it moves into **Do next**, so nothing is missed: the bell at the top shows how many things are waiting and opens the list. Keeping a finger or the mouse on the card holds it; **Later** moves it at once. Once served, it leaves Do next.
 - **Serving:** anyone on the floor can serve any order. Do next shows whose order each item is (your own come first), and the order shows who served each dish.
 - **Team numbers:** Analytics and Staff show, per person, the orders they took and the orders they served (each Served or Handed over tap on an order counts once). Food a bill marks as served when it closes a table counts for nobody.
@@ -197,6 +198,12 @@ Everything is in `data/pos.db` on the counter computer.
 - **Bring it all back** (a new computer, a broken disk, a mistake): start the POS, sign in as the owner, open Manage, Backup & import, **Restore a backup**, and choose any `.json.gz` file from Google Drive (or a `.json` full backup you downloaded). The POS shows what is in the file first. Then everything (menu, tables, staff and PINs, guests, bills, shifts and the history) is as it was on that date. A copy of the data being replaced is saved first.
 - The POS also keeps a database copy (`pos-YYYY-MM-DD.db`) at each start and shift close, the last 30. To use one: stop the POS, delete `pos.db`, `pos.db-wal` and `pos.db-shm`, then copy the backup in as `pos.db`.
 - The Drive folder setting lives in `data/backup-copy.json`, so a restore never changes it.
+
+## Weekly report by email
+
+Every Monday at 9 am the POS emails last week's sales (Monday to Sunday) to the owner as a PDF: sales against the week before, day by day, payments, order types, best sellers, categories and the team. The email itself shows the main numbers. If the computer is off on Monday, the report goes as soon as it starts.
+
+Set it up in Manage, Monthly report, **Weekly report by email**. It sends from the cafe's Gmail with an *app password* (Google account, Security, 2-Step Verification on, App passwords). The password stays in `data/mail.json` on the counter computer and never reaches a screen. The PDF is printed by the Edge or Chrome already on the computer, and a copy is kept in `data/reports` (and in the Google Drive backup folder, under Weekly reports). **Send last week now** tries it at once.
 
 The full guide, with diagrams, costs and future plans: [docs/Kaaya-POS-Guide.pdf](docs/Kaaya-POS-Guide.pdf).
 

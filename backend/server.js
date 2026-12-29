@@ -6,7 +6,7 @@ if (major[0] < 22 || (major[0] === 22 && major[1] < 13)) { console.error(`This n
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto'), zlib = require('node:zlib');
 const { DatabaseSync } = require('node:sqlite');
 const ROOT = path.join(__dirname, '..');                    // the cafe-pos folder: frontend/ beside backend/, data/ at the top
-const E = require('../frontend/js/engine.js'), Data = require('../frontend/js/import-export.js'), Seed = require('../frontend/js/demo-seed.js');
+const E = require('../frontend/js/engine.js'), Data = require('../frontend/js/import-export.js'), Seed = require('../frontend/js/demo-seed.js'), Weekly = require('./weekly.js');
 
 const DEMO = process.argv.includes('--demo');
 const PORT = Number(process.env.PORT || 4300);
@@ -131,6 +131,61 @@ function copyCmd(who, cmd, a) {
 db.prepare('DELETE FROM done WHERE at<?').run(Date.now() - 2 * 864e5);
 db.prepare('DELETE FROM sessions WHERE at<?').run(Date.now() - 864e5);
 
+/* ---------- the weekly report: every Monday morning, last week's sales go to the owner by email, as a PDF ----------
+   Sent through the cafe's own mailbox (Gmail with an app password). The password stays in data/mail.json on this computer:
+   it never reaches a screen. If the computer is off on Monday, the report goes as soon as it starts. */
+const MAIL_CFG = path.join(DIR, 'mail.json'), SEND_HOUR = 9, EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i;
+const mail = { to: [], user: '', pass: '', host: 'smtp.gmail.com', port: 465, last: null, done: '', error: '', busy: false, tried: 0 };
+try { const c = JSON.parse(fs.readFileSync(MAIL_CFG, 'utf8')); for (const k of ['to', 'user', 'pass', 'host', 'port', 'last', 'done', 'error']) if (c[k] !== undefined) mail[k] = c[k]; } catch { /* not set up yet */ }
+const saveMail = () => { const t = MAIL_CFG + '.new'; fs.writeFileSync(t, JSON.stringify({ to: mail.to, user: mail.user, pass: mail.pass, host: mail.host, port: mail.port, last: mail.last, done: mail.done, error: mail.error }, null, 1)); fs.renameSync(t, MAIL_CFG); };
+const mailOn = () => !!(mail.to.length && mail.user && mail.pass);
+const lastWeek = (now = Date.now()) => Data.weekSpan(E.dayKey(now - 7 * 864e5));
+const nextSend = (now = Date.now()) => { const w = Data.weekSpan(E.dayKey(now)), at = w.from + SEND_HOUR * 36e5; return now < at || mail.done !== lastWeek(now).key ? at : at + 7 * 864e5; };
+const mailView = () => DEMO ? { demo: true } : { to: mail.to, user: mail.user, host: mail.host, port: mail.port, pass: !!mail.pass, on: mailOn(), last: mail.last, error: mail.error, busy: mail.busy, next: mailOn() ? nextSend() : 0 };
+function weekReport(day) {
+  const sp = Data.weekSpan(day), bills = billsBetween(sp.from, sp.to), pp = Data.weekSpan(E.dayKey(sp.from - 864e5));
+  const prev = Data.weekly(billsBetween(pp.from, pp.to), S, pp.key).total;
+  return { rep: Data.weekly(bills, S, sp.key, prev), team: E.team(bills, {}) };
+}
+const mailError = e => e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN' || e.code === 'ECONNREFUSED' || e.code === 'ETIMEDOUT' || e.code === 'ECONNRESET' ? 'No internet, or the mail server could not be reached.' : e.message || String(e);
+// Make the week's PDF, keep a copy, and email it. by: who pressed Send now, or empty when it goes by itself.
+async function sendWeek(day, by) {
+  if (mail.busy) return; mail.busy = true; mail.tried = Date.now(); tell();
+  try {
+    const s = S.meta.settings, { rep, team } = weekReport(day), name = Data.fileName(s, `weekly-${rep.week}`, 'pdf', 0);
+    let pdf = null, note = '';
+    try { pdf = await Weekly.pdf(Weekly.report(rep, s, team, Date.now())); } catch (e) { note = `The PDF could not be made on the counter computer (${e.message}). The numbers are above.`; }
+    if (pdf) {
+      try { const dir = path.join(DIR, 'reports'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), pdf); } catch { /* the email still goes */ }
+      if (copy.dir) try { const dir = path.join(copy.dir, 'Weekly reports'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), pdf); } catch { /* Drive is optional */ }
+    }
+    await Weekly.send(mail, { from: mail.user, fromName: `${s.name} POS`, to: mail.to, subject: `${s.name}: weekly sales, ${rep.title}`, text: Weekly.text(rep, s, note), html: Weekly.summary(rep, s, note), files: pdf ? [{ name, type: 'application/pdf', data: pdf }] : [] });
+    mail.last = { week: rep.week, title: rep.title, at: Date.now(), to: mail.to.join(', '), pdf: !!pdf }; mail.error = '';
+    if (!by) mail.done = rep.week; else if (rep.week === lastWeek().key) mail.done = rep.week;
+    addAudit.run(Date.now(), by || 'POS', `Weekly report for ${rep.title} emailed to ${mail.to.join(', ')}`, 'setup');
+  } catch (e) { mail.error = mailError(e); console.error('Weekly report not sent:', mail.error); }
+  finally { mail.busy = false; try { saveMail(); } catch { /* shown from memory */ } tell(); }
+}
+// Every few minutes: is last week's report due? A failed try waits 30 minutes before the next.
+function mailDue(now = Date.now()) { return !DEMO && mailOn() && !mail.busy && now >= Data.weekSpan(E.dayKey(now)).from + SEND_HOUR * 36e5 && mail.done !== lastWeek(now).key && now - mail.tried > 30 * 6e4; }
+function mailCmd(who, cmd, a) {
+  if (who.role !== 'owner') throw new E.Refused('Your login cannot do that.');
+  if (DEMO) throw new E.Refused('The demo does not send email.');
+  if (cmd === 'mail.send') { if (!mailOn()) throw new E.Refused('Set up the weekly email first.'); if (mail.busy) throw new E.Refused('A report is being sent now.'); sendWeek(a.week ? String(a.week) : E.dayKey(Date.now() - 7 * 864e5), who.name); return {}; }
+  if (a.off) { Object.assign(mail, { to: [], user: '', pass: '', last: null, error: '' }); saveMail(); addAudit.run(Date.now(), who.name, 'Stopped the weekly report email', 'setup'); tell(); return {}; }
+  const to = [...new Set(String(a.to || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))], user = String(a.user || '').trim().toLowerCase(), pass = String(a.pass || '').replace(/\s+/g, '');
+  if (!to.length) throw new E.Refused('Enter the email address that gets the report.'); if (to.length > 5) throw new E.Refused('Up to 5 addresses.');
+  const bad = to.find(x => !EMAIL.test(x)); if (bad) throw new E.Refused(`${bad} is not an email address.`);
+  if (!EMAIL.test(user)) throw new E.Refused('Enter the email address that sends the report.');
+  if (!pass && !mail.pass) throw new E.Refused('Enter the app password of that mailbox.'); if (pass && pass.length < 8) throw new E.Refused('That app password is too short.');
+  const host = String(a.host || 'smtp.gmail.com').trim().toLowerCase(), port = Number(a.port || 465);
+  if (!/^[a-z0-9.-]+$/.test(host)) throw new E.Refused('Enter the mail server, for example smtp.gmail.com.'); if (!Number.isInteger(port) || port < 1 || port > 65535) throw new E.Refused('Enter the mail server port, for example 465.');
+  const fresh = !mailOn(); Object.assign(mail, { to, user, host, port, error: '' }); if (pass) mail.pass = pass;
+  if (fresh && !mail.done) mail.done = lastWeek().key;          // the first automatic report is next Monday; Send now tries it today
+  saveMail(); addAudit.run(Date.now(), who.name, `Weekly report email goes to ${to.join(', ')}`, 'setup'); tell();
+  return {};
+}
+
 /* ---------- PIN checks ---------- */
 const tries = new Map();   // address -> { n, until }
 // The sample staff from the guide, while they still have the guide's PINs (those PINs are public in the README anyway).
@@ -167,7 +222,7 @@ const screens = new Set(), polled = new Map(); let custVer = 1;   // polled: sta
 function snapshot(who) {
   const w = who.role === 'owner' ? { url: '', key: '', ...S.meta.web, ...web } : who.role === 'manager' ? { url: S.meta.web && S.meta.web.url ? 'on' : '', ...web } : null;
   const v = E.view(S, who, { web: w, on: new Set([...[...screens].map(c => c.staff), ...[...polled].filter(([, t]) => Date.now() - t < 10000).map(([id]) => id)]), custVer });
-  if (who.role === 'owner' && typeof copyView === 'function') v.copy = copyView();
+  if (who.role === 'owner' && typeof copyView === 'function') { v.copy = copyView(); v.mail = mailView(); }
   return v;
 }
 let pending = false;
@@ -195,6 +250,7 @@ function command(who, body, ip, web) {
   const key = who.id + ':' + cid, before = db.prepare('SELECT json FROM done WHERE cid=?').get(key); if (before) return JSON.parse(before.json);
   if (body.cmd === 'data.restore') return restore(who, body.args || {});
   if (body.cmd === 'copy.set' || body.cmd === 'copy.now') return copyCmd(who, body.cmd, body.args || {});
+  if (body.cmd === 'mail.set' || body.cmd === 'mail.send') return mailCmd(who, body.cmd, body.args || {});
   const args = Object.assign({}, body.args), dirty = new Map(), logs = [];
   const approver = args.approve ? whoHas(args.approve, ip, web) : null; delete args.approve;
   if (approver && !E.isBoss(approver)) throw new E.Refused('That PIN is not a manager or owner.');
@@ -348,4 +404,6 @@ server.listen(PORT, () => {
 });
 // The copy: soon after start, then every hour when something changed (and again at shift close and the day's change).
 if (!DEMO) { setTimeout(copyNow, 20000).unref(); setInterval(() => { if (copy.changed || copy.error) copyNow(); }, 36e5).unref(); }
+// The weekly report: checked a minute after start, then every 5 minutes
+if (!DEMO) { setTimeout(() => { if (mailDue()) sendWeek(E.dayKey(Date.now() - 7 * 864e5)); }, 60000).unref(); setInterval(() => { if (mailDue()) sendWeek(E.dayKey(Date.now() - 7 * 864e5)); }, 5 * 6e4).unref(); }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { db.close(); process.exit(0); });

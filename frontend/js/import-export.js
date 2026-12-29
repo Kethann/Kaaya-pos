@@ -100,10 +100,18 @@
 
   /* ---------- the monthly report ---------- */
   const monthSpan = ym => { const [y, m] = String(ym).split('-').map(Number); if (!y || !m || m > 12) no('Choose a month.'); return { y, m, from: +new Date(y, m - 1, 1), to: +new Date(y, m, 1), title: `${MONTHS[m - 1]} ${y}` }; };
-  function monthly(bills, S, ym, prev) {
-    const sp = monthSpan(ym), n = new Date(sp.y, sp.m, 0).getDate(), days = [], at = {}, items = {}, cats = {}, types = { dine: { n: 0, amt: 0 }, take: { n: 0, amt: 0 }, deliver: { n: 0, amt: 0 } };
+  // A week: Monday to Sunday, from the Monday on or before the given day
+  const weekSpan = day => {
+    const d = new Date(String(day) + 'T00:00'); if (isNaN(d)) no('Choose a week.'); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    const from = +d, e = new Date(d); e.setDate(e.getDate() + 7); const last = new Date(+e - 864e5), f = x => `${x.getDate()} ${MONTHS[x.getMonth()].slice(0, 3)}`;
+    return { key: E.dayKey(from), from, to: +e, title: `${f(d)}${d.getFullYear() !== last.getFullYear() ? ' ' + d.getFullYear() : ''} – ${f(last)} ${last.getFullYear()}` };
+  };
+  function monthly(bills, S, ym, prev) { const sp = monthSpan(ym); return { ym, ...period(bills, S, sp, prev) }; }
+  function weekly(bills, S, day, prev) { const sp = weekSpan(day); return { week: sp.key, ...period(bills, S, sp, prev) }; }
+  function period(bills, S, sp, prev) {
+    const days = [], at = {}, items = {}, cats = {}, types = { dine: { n: 0, amt: 0 }, take: { n: 0, amt: 0 }, deliver: { n: 0, amt: 0 } };
     const blank = () => ({ bills: 0, guests: 0, sold: 0, sub: 0, disc: 0, taxable: 0, cgst: 0, sgst: 0, round: 0, total: 0, cash: 0, upi: 0, card: 0, cancelled: 0, cancelledAmt: 0 });
-    for (let d = 1; d <= n; d++) { const day = `${sp.y}-${pad2(sp.m)}-${pad2(d)}`; days.push(at[day] = { day, ...blank() }); }
+    for (const d = new Date(sp.from); +d < sp.to; d.setDate(d.getDate() + 1)) { const day = E.dayKey(+d); days.push(at[day] = { day, ...blank() }); }
     const T = blank(), catName = id => (S.cats[id] && S.cats[id].name) || 'Other';
     for (const b of bills) {
       const r = at[E.dayKey(b.at)]; if (!r) continue;
@@ -119,7 +127,7 @@
       const t = types[b.type] || types.dine; t.n++; t.amt += b.total;
     }
     const best = days.reduce((a, d) => d.total > (a ? a.total : 0) ? d : a, null);
-    return { ym, title: sp.title, from: sp.from, to: sp.to, days, total: T, items: Object.values(items).sort((a, b) => b.amt - a.amt || b.qty - a.qty), cats: Object.values(cats).sort((a, b) => b.amt - a.amt), types, best: best && best.total ? best.day : '', open: days.filter(d => d.bills).length, prev: prev || null };
+    return { title: sp.title, from: sp.from, to: sp.to, days, total: T, items: Object.values(items).sort((a, b) => b.amt - a.amt || b.qty - a.qty), cats: Object.values(cats).sort((a, b) => b.amt - a.amt), types, best: best && best.total ? best.day : '', open: days.filter(d => d.bills).length, prev: prev || null };
   }
   function monthCsv(rep) {
     const head = ['Date', 'Day', 'Bills', 'Guests', 'Items sold', 'Gross sales', 'Discount', 'Taxable', 'CGST', 'SGST', 'Round off', 'Net sales', 'Cash', 'UPI', 'Card', 'Cancelled bills', 'Cancelled amount'];
@@ -261,5 +269,5 @@
     return { data, history, cafe: data.meta.settings.name, made: Date.parse(j.made) || 0, counts: countsOf(data) };
   }
 
-  return { parse, toCsv, menuCsv, guestsCsv, billsCsv, monthly, monthCsv, monthItemsCsv, monthSpan, backupText, readBackup, countsOf, fileName, itemsText, KINDS, MONTHS };
+  return { parse, toCsv, menuCsv, guestsCsv, billsCsv, monthly, weekly, weekSpan, monthCsv, monthItemsCsv, monthSpan, backupText, readBackup, countsOf, fileName, itemsText, KINDS, MONTHS };
 });

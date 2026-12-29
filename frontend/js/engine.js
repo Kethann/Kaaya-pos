@@ -194,7 +194,7 @@
         S.orders[o.id] = o;
       } else { if (a.guests) o.guests = int(a.guests, 1, 60, 'Guests'); if (a.name) o.name = text(a.name, 40); }
       const kot = daily(S, ctx, 'kot');
-      for (const l of built) o.lines.push(Object.assign(l, { kot, at: ctx.now, by: ctx.actor.name, byId: ctx.actor.id }));
+      for (const l of built) o.lines.push(Object.assign(l, { kot, at: ctx.now, by: ctx.actor.name, byId: ctx.actor.id, byRole: ctx.actor.role }));   // the role says who is told when it is ready
       o.ask = false; ctx.touch('orders', o.id);
       const n = sum(built, l => l.qty); ctx.log(`Sent ${n} item${n === 1 ? '' : 's'} for ${label(S, o)} to the kitchen, Order #${kot}`);
       return { order: o.id, kot, token: o.token, where: label(S, o) };

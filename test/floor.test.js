@@ -296,3 +296,25 @@ test('food ready alerts only the person who took the order; Do next names whose 
   view(w2); a.U.key = 'o:' + o2; a.U.screen = 'order';
   assert.match(a.render(a.Order), new RegExp(`<small class="sby">Served by ${w1.name}</small>`));
 });
+test('the counter can place orders too: table food alerts every waiter, takeaway alerts the counter, and anyone serves', () => {
+  const a = app(), at = { now: Date.now() - 6e4, actor: null, touch() {}, drop() {}, log() {} }, as = s => ({ ...at, actor: s });
+  const [w1, w2] = Object.values(a.S.staff).filter(s => s.role === 'waiter'), desk = a.as('cashier'), kit = a.as('kitchen');
+  const dine = E.run(a.S, 'order.send', { type: 'dine', table: 'T5', guests: 2, lines: [{ item: 'i104', qty: 1 }] }, as(desk)).order;
+  const take = E.run(a.S, 'order.send', { type: 'take', lines: [{ item: 'i101', qty: 1 }] }, as(desk)).order;
+  const mine = E.run(a.S, 'order.send', { type: 'dine', table: 'T6', guests: 2, lines: [{ item: 'i101', qty: 1 }] }, as(w2)).order;
+  assert.equal(a.S.orders[dine].lines[0].byRole, 'cashier', 'each line remembers the role that sent it');
+  for (const id of [dine, take, mine]) E.run(a.S, 'line.ready', { order: id, lines: a.S.orders[id].lines.map(l => l.id) }, as(kit));
+  const view = s => a.view(E.view(a.S, s)), fresh = () => [...a.myFresh(new Set())].sort();
+  view(w1); assert.deepEqual(fresh(), [dine], 'a waiter hears about the counter’s table order, not the takeaway or another waiter’s order');
+  view(w2); assert.deepEqual(fresh(), [dine, mine].sort(), 'every waiter hears about it, and about their own');
+  view(desk); assert.deepEqual(fresh(), [take], 'the counter hears about the takeaway it hands over');
+  view(w1); a.ACT.nextshow(); const html = a.render(a.Modal);
+  assert.match(html, new RegExp(`Counter order \\(${desk.name}\\)\\. Anyone can serve`), 'Do next says it is a counter order anyone can serve');
+  // a waiter serves it, and the counter person keeps the credit for taking it
+  E.run(a.S, 'line.serve', { order: dine, lines: a.S.orders[dine].lines.map(l => l.id) }, as(w1));
+  const l = a.S.orders[dine].lines[0]; assert.equal(l.st, 'served'); assert.equal(l.servedBy, w1.name); assert.equal(l.by, desk.name);
+  // the counter can serve too (a guest collects at the counter)
+  E.run(a.S, 'line.serve', { order: take, lines: a.S.orders[take].lines.map(l => l.id) }, as(desk)); assert.equal(a.S.orders[take].lines[0].servedBy, desk.name);
+  // older lines, saved before roles were kept, still alert only the person who sent them
+  delete a.S.orders[mine].lines[0].byRole; a.S.orders[mine].lines[0].st = 'ready'; view(w1); assert.deepEqual(fresh(), []);
+});
