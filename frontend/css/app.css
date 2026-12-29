@@ -1453,3 +1453,11 @@ button.pt:focus-visible .pt-top{outline:3px solid var(--bill);outline-offset:2px
 @media(max-width:600px){#rpop{top:calc(env(safe-area-inset-top,0px) + 70px);padding:0 8px}.rp-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.rp-name{grid-column:1/-1;font-size:22px}}
 @media(prefers-reduced-motion:reduce){.rpop,.nbell.ping{animation:none}.rpop.away{transition:none}}
 @media print{#rpop{display:none}}
+/* status guide: each state's own icon in a small tinted badge, instead of a dot */
+.floor-legend{gap:8px 10px}
+.floor-legend>span{gap:7px;padding:4px 11px 4px 4px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:12.5px;line-height:1}
+.floor-legend i{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;flex:none;background:var(--state,#9b9d91);color:#fff}
+.floor-legend i .ic{width:14px;height:14px;stroke-width:2.3}
+.floor-legend .free i{background:#fff;border:1.5px solid #b9ae9b;color:#8a7f6c}
+@media(max-width:600px){.floor-legend{gap:6px}.floor-legend>span{padding:3px 9px 3px 3px;font-size:12px}.floor-legend i{width:22px;height:22px}.floor-legend i .ic{width:13px;height:13px}}
+@media print{.floor-legend i{background:none;color:var(--state,#555);border:1.5px solid currentColor}}
