@@ -111,7 +111,8 @@ Over the internet (the POS opened through a Cloudflare link instead of the shop 
 ## Daily use
 
 - **Counter:** take orders and bill. The cash drawer is off; the owner can switch it on in Settings, More settings. Type an item code and Enter to add it. `306*2` adds two. F2 sends, F4 opens the bill, Esc goes back.
-- **Waiter:** tap a table, tap items, Send. "Do next" shows food that is ready.
+- **Waiter:** tap a free table, tap how many guests are sitting, then tap items and Send. The − and + next to the table name change the guests later; an order already sent saves the new number by itself.
+- **Food ready:** a card opens at the top of the screen with the table, the dishes and a **Served** button (**Handed over** for takeaway). After 10 seconds it moves into **Do next**, so nothing is missed: the bell at the top shows how many things are waiting and opens the list. Keeping a finger or the mouse on the card holds it; **Later** moves it at once. Once served, it leaves Do next.
 - **Kitchen:** Accept a new ticket, then Ready when it is done. Reject sends a message with the reason to the waiter and counter. The sound repeats until a ticket is accepted. Keys 1 to 9 also work, and Undo stays for 8 seconds.
 - **Sold out:** the counter taps Sold out and picks the item. It fades and moves to the end of its category for waiters and customers.
 
@@ -134,7 +135,7 @@ The owner, and managers unless the owner switches it off in Users & access, can 
 
 Two or three separate parties can sit at one big table, each with its own order and bill.
 
-- Open the table's order and tap **New group**. The first party becomes **T7-A**, the new one **T7-B** (up to six: A to F).
+- Open the table's order and tap **New group**. The first party becomes **T7-A**, the new one **T7-B** (up to six: A to F). The guests picker shows which chairs the other groups already use and how many are free.
 - The map shows a letter for each group in its own colour (sent, cooking, ready…). Tapping the table asks which group to open, or starts another.
 - The kitchen tickets, Do next and the bills say T7-A or T7-B, so food goes to the right people and each pays only their own.
 - **Move** a group to another table: on a table already in use you choose to join that order (one bill) or sit as a separate group. To put two groups of the same table on one bill, tap **Move** in one of them, tap the same table, and choose the group to join.

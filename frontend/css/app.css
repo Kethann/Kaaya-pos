@@ -1380,3 +1380,76 @@ button.pt:focus-visible .pt-top{outline:3px solid var(--bill);outline-offset:2px
 .todos{display:flex;flex-direction:column;gap:12px}
 @media(max-width:900px){.next{max-height:none;overflow:visible;padding:16px 0 18px;gap:10px;border-bottom:1.5px solid var(--line)}.next>.section-heading{padding:0 16px;margin:0}.todos{flex-direction:row;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:16px;padding:4px 16px 10px;scrollbar-width:none}.todos::-webkit-scrollbar{display:none}.todos>.todo{flex:0 0 min(86%,360px);scroll-snap-align:start;align-items:center}.todos>.todo:only-child{flex-basis:100%}}
 @media(min-width:601px) and (max-width:900px){.todos>.todo{flex-basis:min(47%,380px)}}
+/* Categories: each wears its own colour, like its dishes, with how many dishes it has; a heading names what is shown */
+.cats button{border-left:4px solid var(--c);gap:9px}
+.cats button .cn{flex:1;min-width:0}
+.cats .ct{flex:none;min-width:24px;padding:2px 7px;border-radius:99px;background:var(--bg);color:var(--dim);font-size:12px;font-weight:750;text-align:center;line-height:1.35}
+.cats button.on .ct{background:#ffffff2e;color:#fff}
+.ihead{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:40px;padding:0 2px}
+.ihead b{font-size:19px;font-weight:780;line-height:1.15}
+.ihead small{color:var(--dim);font-weight:650;font-size:13px;margin-left:2px}
+/* wide screens: a column; the count goes under the name so long names never run into it */
+@media(min-width:901px){.order{grid-template-columns:172px minmax(0,1fr) 390px}.cats{gap:8px;padding-right:12px;margin-right:2px;border-right:1.5px solid var(--line)}.cats button{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:9px;row-gap:1px;align-items:center;padding:8px 10px}.cats button .cic{grid-row:1/3}.cats button .cn{overflow-wrap:break-word;hyphens:manual;align-self:end}.cats .ct{justify-self:start;align-self:start;background:none;padding:0;min-width:0;text-align:left;font-weight:650}.cats button.on .ct{background:none;color:#ffffffd9}}
+@media(min-width:901px) and (max-width:1180px){.order{grid-template-columns:150px minmax(0,1fr) 340px}.cats button{grid-template-columns:minmax(0,1fr);row-gap:3px;padding:8px 10px 9px}.cats button .cic{grid-row:auto;width:26px;height:26px;border-radius:8px}.cats button .cn{align-self:start}}
+@media(max-width:900px){.cats .ctw{display:none}}
+@media(max-width:900px){.cats{gap:8px;padding-right:44px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}.cats button{border-left-width:4px}.ihead{min-height:34px}.ihead b{font-size:17px}}
+/* Guests in the order header: minus, people and seats, plus. Red when more people than chairs */
+.gstep .gval{display:flex;align-items:center;gap:5px;padding:0 4px;color:var(--ink)}
+.gstep .gval .ic{width:18px;height:18px;color:var(--dim)}
+.gstep .gval b{min-width:18px;font-size:19px}
+.gstep .gval small{color:var(--dim);font-size:13px;font-weight:650}
+.gstep button[disabled]{opacity:.35;cursor:default}
+.gstep.over{border-color:var(--late)}.gstep.over .gval small{color:var(--latetx)}
+/* How many guests: chairs of the table, then big numbers */
+.seat-sub{margin:0 0 14px;display:grid;gap:2px}.seat-sub b{font-size:17px}
+.mtable{display:grid;justify-items:center;gap:6px;margin:0 auto 18px;width:fit-content;max-width:100%}
+.mrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;min-height:20px}
+.mrow i{width:28px;height:20px;border-radius:9px 9px 5px 5px;border:1.5px solid var(--line);background:var(--card)}
+.mrow:last-child i{border-radius:5px 5px 9px 9px}
+.mrow i.taken{background:var(--dim);border-color:var(--dim);opacity:.55}
+.mtop{min-width:120px;padding:10px 18px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line);font-weight:800;text-align:center;font-size:17px}
+.seatpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.seatpick button{min-height:78px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);display:grid;place-content:center;justify-items:center;gap:3px;font-weight:750;color:var(--ink)}
+.seatpick button b{font-size:30px;line-height:1}
+.seatpick button small{font-size:12px;color:var(--dim);font-weight:650}
+.seatpick button.sug{border-color:var(--acc);box-shadow:0 0 0 3px var(--ring)}
+.seatpick button.extra{border-style:dashed;background:transparent}
+.seatpick button:active{transform:scale(.97)}
+.seatmore{display:flex;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1.5px dashed var(--line);flex-wrap:wrap}
+.seatmore>span:first-child{color:var(--dim);font-weight:650;flex:1}
+@media(max-width:420px){.seatpick{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Do next in the top bar: a bell with how many things wait */
+.nbell{position:relative;flex:none}
+.nbell em{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--ready);color:#fff;font-size:12px;font-style:normal;font-weight:750;display:grid;place-items:center;box-shadow:0 0 0 2px var(--card)}
+.nbell.ping{animation:bellping .8s ease 2}
+@keyframes bellping{20%{transform:rotate(-16deg) scale(1.1)}45%{transform:rotate(13deg) scale(1.06)}70%{transform:rotate(-7deg)}}
+.todos.in-sheet{display:flex;flex-direction:column;gap:12px;overflow:visible;padding:0;-webkit-mask-image:none;mask-image:none}
+.todos.in-sheet>.todo{flex:none}
+/* Food ready: the card at the top */
+#rpop{position:fixed;z-index:40;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 78px);display:flex;justify-content:center;padding:0 12px;pointer-events:none}
+.rpop{pointer-events:auto;width:min(100%,470px);background:var(--card);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 26px 60px -20px #2a1d1873,0 0 0 2px var(--ready);animation:rpin .34s cubic-bezier(.2,.9,.3,1.15)}
+.rpop header{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;background:var(--ready);color:#fff}
+.rpop header>div{flex:1;min-width:0}
+.rpop header b{display:block;font-size:20px;font-weight:800;line-height:1.15}
+.rpop header small{display:block;font-size:13px;opacity:.92}
+.rp-ic{flex:none;width:38px;height:38px;border-radius:50%;background:#ffffff2e;display:grid;place-items:center}
+.rp-ic .ic{width:22px;height:22px;stroke-width:3}
+.rp-x{flex:none;background:transparent;color:#fff;border-color:#ffffff66}
+.rp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px}
+.rp-row+.rp-row{border-top:1px solid var(--line)}
+.rp-name{min-width:54px;font-size:24px;font-weight:800;line-height:1;color:var(--readytx)}
+.rp-row p{margin:0;min-width:0}
+.rp-row p b{display:block;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.rp-row p small{display:block;margin-top:2px;color:var(--dim);font-size:13px}
+.rp-row .btn{min-height:48px;white-space:nowrap}
+.rp-more{margin:0;padding:4px 16px 2px;color:var(--dim);font-size:13px}
+.rpop footer{display:flex;align-items:center;gap:10px;padding:8px 14px 14px;border-top:1px solid var(--line)}
+.rp-bar{flex:1;height:6px;border-radius:9px;background:var(--line);overflow:hidden;position:relative}
+.rp-bar i{position:absolute;inset:0;background:var(--ready);transform-origin:left center;transition:transform .25s linear}
+.rp-note{font-size:12px;color:var(--dim);white-space:nowrap}
+.rpop.hold .rp-note::after{content:' · held'}
+.rpop.away{transition:transform .44s cubic-bezier(.55,0,.8,.3),opacity .44s ease-in;transform:translate(var(--tx),var(--ty)) scale(.1);opacity:0}
+@keyframes rpin{from{transform:translateY(-18px) scale(.96);opacity:0}}
+@media(max-width:600px){#rpop{top:calc(env(safe-area-inset-top,0px) + 70px);padding:0 8px}.rp-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.rp-name{grid-column:1/-1;font-size:22px}}
+@media(prefers-reduced-motion:reduce){.rpop,.nbell.ping{animation:none}.rpop.away{transition:none}}
+@media print{#rpop{display:none}}

@@ -176,7 +176,7 @@ function Floor() {
 }
 const goTo = o => `o:${o.id}`;
 const ids = ls => [...new Set(ls.map(l => l.kot))].sort((a, b) => a - b).map(k => '#' + k).join(' ');
-function Next() {
+function nextList() {
   const list = [];
   for (const o of orders()) {
     const rd = o.lines.filter(l => l.st === 'ready'), name = o.type === 'dine' ? E.label(V, o) : o.token, k = o.id, bad = o.lines.filter(l => l.tell), wait = o.lines.filter(l => l.st === 'new' && !l.acc && mins(l.at) >= 3);
@@ -187,8 +187,39 @@ function Next() {
     if (late(o)) list.push([2, o.at, h`<div class="todo late" data-k="l${k}"><button class="tname" data-do="open:${goTo(o)}" aria-label="Open ${name}">${name}</button><p>Food is late<small>Waiting ${ago(Math.min(...o.lines.filter(l => l.st === 'new').map(l => l.at)))}</small></p></div>`]);
   }
   list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return h`<aside class="next"><div class="section-heading"><h2>Do next</h2><span class="section-count num">${list.length}</span></div><div class="todos">${drawer() && !V.shift && sells() ? h`<div class="todo"><p>The cash drawer is closed<small>Open it before taking payment</small></p><button class="btn pri" data-do="go:drawer">Open</button></div>` : ''}${list.length ? list.map(x => x[2]) : Empty('check', 'All caught up', 'Ready orders and requests appear here.')}</div></aside>`;
+  return list;
 }
+const Todos = list => h`${drawer() && !V.shift && sells() ? h`<div class="todo"><p>The cash drawer is closed<small>Open it before taking payment</small></p><button class="btn pri" data-do="go:drawer">Open</button></div>` : ''}${list.length ? list.map(x => x[2]) : Empty('check', 'All caught up', 'Ready orders and requests appear here.')}`;
+function Next() { const list = nextList(); return h`<aside class="next"><div class="section-heading"><h2>Do next</h2><span class="section-count num">${list.length}</span></div><div class="todos">${Todos(list)}</div></aside>`; }
+
+/* Food ready: a big card at the top of the screen, with Served right on it. After 10 seconds (held while a finger or the mouse
+   is on it) it flies into the Do next button in the top bar, where it stays until the food is served. */
+const POP_MS = 10000; let pop = null, bellPing = 0;
+function popReady(ids) {
+  pop = { k: E.uid(), ids: [...new Set([...(pop && !pop.leaving ? pop.ids : []), ...ids])], end: Date.now() + POP_MS, hold: 0 };
+  try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch { /* not on this device */ }
+}
+function popAway() {
+  if (!pop || pop.leaving) return; const k = pop.k, el = $('.rpop'), bell = $('.nbell'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (el && bell && !still) { const a = el.getBoundingClientRect(), b = bell.getBoundingClientRect(); pop.tx = Math.round(b.left + b.width / 2 - (a.left + a.width / 2)); pop.ty = Math.round(b.top + b.height / 2 - (a.top + a.height / 2)); el.style.setProperty('--tx', pop.tx + 'px'); el.style.setProperty('--ty', pop.ty + 'px'); el.classList.add('away'); }
+  pop.leaving = true;
+  setTimeout(() => { if (pop && pop.k === k) { pop = null; bellPing = Date.now(); draw(); } }, el && bell && !still ? 460 : 0);
+}
+function ReadyPop() {
+  if (!pop || !V) return '';
+  const os = pop.ids.map(id => V.orders[id]).filter(o => o && o.lines.some(l => l.st === 'ready'));
+  if (!os.length) { pop = null; return ''; }
+  const show = os.slice(0, 3), more = os.length - show.length, left = pop.hold || Math.max(0, pop.end - Date.now());
+  return h`<section class="rpop ${pop.hold ? 'hold' : ''} ${pop.leaving ? 'away' : ''}" data-k="${pop.k}" role="alert" aria-label="Food ready" style="--tx:${pop.tx || 0}px;--ty:${pop.ty || 0}px">
+    <header><i class="rp-ic">${ic('check')}</i><div><b>Food ready</b><small>${os.length === 1 ? 'Take it to the guest' : `${os.length} orders to take out`}</small></div><button class="btn icon rp-x" data-do="popaway" aria-label="Close. It stays in Do next">${ic('x')}</button></header>
+    ${show.map(o => { const rd = o.lines.filter(l => l.st === 'ready'), dishes = rd.map(l => `${l.qty} ${l.name}`); return h`<div class="rp-row" data-k="p${o.id}"><span class="rp-name">${E.label(V, o)}</span><p><b>${dishes.slice(0, 3).join(', ')}${dishes.length > 3 ? ` and ${dishes.length - 3} more` : ''}</b><small><span class="num">Order ${ids(rd)}</span>${o.byId === V.me.id ? ' · your order' : ` · ${o.by}`} · ${(r => mins(r) < 1 ? 'ready just now' : `ready ${ago(r)} ago`)(Math.min(...rd.map(l => l.readyAt || o.at)))}</small></p><button class="btn ready" data-do="popserve:${o.id}">${o.type === 'dine' ? 'Served' : 'Handed over'}</button></div>`; })}
+    ${more ? h`<p class="rp-more">And ${more} more in Do next</p>` : ''}
+    <footer><span class="rp-bar" aria-hidden="true"><i style="transform:scaleX(${(left / POP_MS).toFixed(3)})"></i></span><span class="rp-note">Moves to Do next</span><button class="btn" data-do="popaway">Later</button></footer></section>`;
+}
+setInterval(() => { if (!pop || pop.leaving) return; if (!pop.hold && Date.now() >= pop.end) { popAway(); return; } const b = $('.rpop .rp-bar i'); if (b) b.style.transform = `scaleX(${((pop.hold || Math.max(0, pop.end - Date.now())) / POP_MS).toFixed(3)})`; }, 250);
+// Held while a finger or the mouse is on the card, so nobody loses it mid-read
+document.addEventListener('pointerover', e => { if (pop && !pop.hold && !pop.leaving && e.target.closest && e.target.closest('.rpop')) { pop.hold = Math.max(1, pop.end - Date.now()); const el = $('.rpop'); if (el) el.classList.add('hold'); } });
+document.addEventListener('pointerout', e => { if (!pop || !pop.hold || !e.target.closest || !e.target.closest('.rpop') || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.rpop'))) return; pop.end = Date.now() + Math.max(pop.hold, 3000); pop.hold = 0; const el = $('.rpop'); if (el) el.classList.remove('hold'); });
 
 /* ---------- order ---------- */
 const lastOut = l => l.sort((a, b) => !!a.out - !!b.out);                       // sold out: faded, at the end of its row
@@ -196,14 +227,14 @@ function find(q) { return lastOut(match(q)); }
 function match(q) { q = q.trim().toLowerCase(); if (!q) return items().filter(i => i.cat === U.cat); const c = q.split('*')[0]; return items().filter(i => i.code.startsWith(c) || i.name.toLowerCase().includes(c) || i.name.toLowerCase().split(/\s+/).map(w => w[0]).join('') === c || (i.alt || '').toLowerCase().includes(c)); }
 function Order() {
   const o = cur(), d = drafted(), sent = o ? E.unbilled(o).slice().reverse() : [], paid = o ? o.lines.filter(l => l.billed) : [], n = sum(d, l => l.qty), count = {}; draft().forEach(x => { count[x.item] = (count[x.item] || 0) + x.qty; });
-  const g = U.guests[U.key] || (o ? o.guests : defGuests()), dine = !!tableId();
+  const g = U.guests[U.key] || (o ? o.guests : defGuests()), dine = !!tableId(), seatsHere = dine && V.tables[tableId()] ? V.tables[tableId()].seats : 0, per = {}; items().forEach(i => { per[i.cat] = (per[i.cat] || 0) + 1; });
   const act = n ? h`<button class="btn pri big wide" data-do="send">Send ${n} to kitchen</button>` : '';
   const second = sells() ? (n && !dine && !o ? h`<button class="btn bill wide" data-do="send:pay">Send and take payment</button>` : !n && o && open(o) ? h`<button class="btn bill big wide" data-do="pay:${o.id}">Bill ${rs(total(E.unbilled(o)))}</button>` : '') : !n && o && open(o) ? h`<button class="btn ${o.ask ? '' : 'bill'} big wide" data-do="askbill">${o.ask ? 'Bill asked. Tap to undo' : 'Ask counter for the bill'}</button>` : '';
   const row = l => h`<button class="ln ${l.st}" data-k="${l.id}" data-do="sent:${l.id}"><span class="nm">${l.qty} × ${l.name}${l.opts.length ? h`<small>${l.opts.join(', ')}</small>` : ''}${l.note ? h`<small class="nt">${l.note}</small>` : ''}</span><span class="st ${l.st === 'new' && !l.acc ? 'sent' : l.st}">${{ new: l.acc ? 'Cooking' : 'Sent', ready: 'Ready', served: 'Served' }[l.st]}</span></button>`;
   const list = find(U.q);
-  return h`<div class="order"><div class="ohead"><button class="btn backb" data-do="go:floor" aria-label="Back to tables">${ic('back')}<span>Tables</span></button><h1>${title()}</h1>${dine ? h`<span class="step" aria-label="Guests"><button data-do="guest:-1" aria-label="Fewer guests">${ic('minus')}</button><b class="num" aria-label="${g} guests">${g}</b><button data-do="guest:1" aria-label="More guests">${ic('people')}</button></span>${o && open(o) && !draft().length && E.ordersAt(V, o.table).length < E.PARTS.length ? h`<button class="btn newg" data-do="open:t:${o.table}:+" title="Seat another group at this table with its own order and bill">${ic('split')}<span>New group</span></button>` : ''}` : !o ? h`<button class="btn ${U.key === 'n:deliver' ? 'on' : ''}" aria-pressed="${String(U.key === 'n:deliver')}" data-do="deliver">Delivery</button>` : ''}<div class="find">${ic('search')}<input id="q" autocomplete="off" enterkeyhint="done" placeholder="${sells() ? 'Find by name or code' : 'Find an item'}" aria-label="Find an item"></div>${can('item.stock') ? h`<button class="btn" data-do="stock">${ic('off')}Sold out</button>` : ''}</div>
-  <div class="cats">${cats().map(c => h`<button data-k="${c.id}" class="${c.id === U.cat && !U.q ? 'on' : ''}" style="--c:${tint(c.id)}" data-do="cat:${c.id}">${catIc(c.id)}<span>${c.name}</span></button>`)}</div>
-  <div class="items">${list.length ? list.map(i => h`<button class="tile ${i.out ? 'out' : ''} ${count[i.id] ? 'has' : ''} ${i.photo ? 'pic' : ''}" data-k="${i.id}" style="--c:${tint(i.cat)}" data-do="tap:${i.id}">${i.photo ? h`<img class="tph" src="${Host.photos(i)}" alt="" loading="lazy">` : ''}<b>${i.name}</b><span class="row">${veg(i.veg)}<span class="num">${i.out ? 'Sold out' : rs(i.price)}</span>${sells() && h`<span class="code num">${i.code}</span>`}</span>${count[i.id] ? h`<i class="q num">${count[i.id]}</i>` : ''}</button>`) : h`<p class="empty" style="grid-column:1/-1">No item matches “${U.q}”.</p>`}</div>
+  return h`<div class="order"><div class="ohead"><button class="btn backb" data-do="go:floor" aria-label="Back to tables">${ic('back')}<span>Tables</span></button><h1>${title()}</h1>${dine ? h`<span class="step gstep ${seatsHere && g > seatsHere ? 'over' : ''}" role="group" aria-label="Guests" title="${seatsHere ? `Guests. ${V.tables[tableId()].name} has ${seatsHere} seats` : 'Guests'}"><button data-do="guest:-1" aria-label="Fewer guests" ${g <= 1 && raw('disabled')}>${ic('minus')}</button><span class="gval">${ic('people')}<b class="num" aria-live="polite" aria-label="${g} guests">${g}</b>${seatsHere ? h`<small class="num">/${seatsHere}</small>` : ''}</span><button data-do="guest:1" aria-label="More guests">${ic('plus')}</button></span>${o && open(o) && !draft().length && E.ordersAt(V, o.table).length < E.PARTS.length ? h`<button class="btn newg" data-do="open:t:${o.table}:+" title="Seat another group at this table with its own order and bill">${ic('split')}<span>New group</span></button>` : ''}` : !o ? h`<button class="btn ${U.key === 'n:deliver' ? 'on' : ''}" aria-pressed="${String(U.key === 'n:deliver')}" data-do="deliver">Delivery</button>` : ''}<div class="find">${ic('search')}<input id="q" autocomplete="off" enterkeyhint="done" placeholder="${sells() ? 'Find by name or code' : 'Find an item'}" aria-label="Find an item"></div>${can('item.stock') ? h`<button class="btn" data-do="stock">${ic('off')}Sold out</button>` : ''}</div>
+  <div class="cats">${cats().map(c => h`<button data-k="${c.id}" class="${c.id === U.cat && !U.q ? 'on' : ''}" style="--c:${tint(c.id)}" data-do="cat:${c.id}">${catIc(c.id)}<span class="cn">${c.name}</span><small class="ct num">${per[c.id] || 0}<span class="ctw"> item${per[c.id] === 1 ? '' : 's'}</span></small></button>`)}</div>
+  <div class="items">${U.q ? h`<div class="ihead"><b>Results for “${U.q}”</b><small class="num">${list.length} item${list.length === 1 ? '' : 's'}</small></div>` : V.cats[U.cat] ? h`<div class="ihead" style="--c:${tint(U.cat)}">${catIc(U.cat)}<b>${V.cats[U.cat].name}</b><small class="num">${list.length} item${list.length === 1 ? '' : 's'}</small></div>` : ''}${list.length ? list.map(i => h`<button class="tile ${i.out ? 'out' : ''} ${count[i.id] ? 'has' : ''} ${i.photo ? 'pic' : ''}" data-k="${i.id}" style="--c:${tint(i.cat)}" data-do="tap:${i.id}">${i.photo ? h`<img class="tph" src="${Host.photos(i)}" alt="" loading="lazy">` : ''}<b>${i.name}</b><span class="row">${veg(i.veg)}<span class="num">${i.out ? 'Sold out' : rs(i.price)}</span>${sells() && h`<span class="code num">${i.code}</span>`}</span>${count[i.id] ? h`<i class="q num">${count[i.id]}</i>` : ''}</button>`) : h`<p class="empty" style="grid-column:1/-1">No item matches “${U.q}”.</p>`}</div>
   <div id="peek">${n || (o && open(o)) ? h`<button class="btn" data-do="side">View order${o && open(o) ? h` ${rs(total([...E.unbilled(o), ...d]))}` : ''}</button>${n ? h`<button class="btn pri" data-do="send">Send ${n} to kitchen</button>` : ''}` : h`<span class="dim" style="padding:12px">Tap items to start the order.</span>`}</div>
   <div class="side ${U.side ? 'open' : ''}"><header><h2 class="grow">Order</h2>${o && dine && open(o) ? h`<button class="btn" data-do="move">${ic('move')}Move</button>` : ''}${!dine ? h`<button class="btn" data-do="nameit">${(o && o.name) || U.names[U.key] || 'Add name'}</button>` : ''}${U.side ? h`<button class="btn icon" data-do="side" aria-label="Close">${ic('x')}</button>` : ''}</header>
   <div class="lines">${d.length ? h`<h3>Not sent yet</h3>${draft().map((x, i) => { const l = lineOf(x); return l && h`<div class="ln" data-k="d${i}"><button data-do="edit:${i}" class="nm" style="text-align:left;min-height:44px">${l.name}${l.opts.length ? h`<small>${l.opts.join(', ')}</small>` : ''}${l.note ? h`<small class="nt">${l.note}</small>` : h`<small>${rs(l.price * l.qty)}, tap to change</small>`}</button><span class="step"><button data-do="qty:${i}:-1" aria-label="One less ${l.name}">${ic('minus')}</button><b class="num">${l.qty}</b><button data-do="qty:${i}:1" aria-label="One more ${l.name}">${ic('plus')}</button></span></div>`; })}` : ''}
@@ -601,6 +632,14 @@ function Modal() {
   const m = U.modal; if (!m) return '';
   if (m.t === 'item') { const it = V.items[m.item], has = (g, o) => m.opts.some(x => x[0] === g && x[1] === o), l = lineOf(m); return Sheet(it.name, h`${it.groups.map((g, gi) => h`<div><h3>${g.name}${g.min ? '' : h` <span class="dim">optional</span>`}</h3><div class="opts">${g.opts.map((o, oi) => h`<button class="btn ${has(gi, oi) ? 'on' : ''}" aria-pressed="${String(has(gi, oi))}" data-do="opt:${gi}:${oi}">${o.name}${o.price ? ` +${rs(o.price)}` : ''}</button>`)}</div></div>`)}<div><label class="f">Note for the kitchen<input id="note" maxlength="120" value="${m.note}" autocomplete="off" placeholder="Allergies or changes"></label><div class="opts">${NOTES.map(n => h`<button class="btn" data-do="note:${n}">${n}</button>`)}</div></div><div class="row"><span class="step"><button data-do="mq:-1" aria-label="One less">${ic('minus')}</button><b class="num">${m.qty}</b><button data-do="mq:1" aria-label="One more">${ic('plus')}</button></span><button class="btn pri big grow" data-do="addit">${m.edit == null ? 'Add' : 'Save'} ${rs(l.price * m.qty)}</button></div>`); }
   if (m.t === 'zoom') return Sheet('Screen size', SizePick());
+  if (m.t === 'next') return Sheet('Do next', h`<div class="todos in-sheet">${Todos(nextList())}</div>`);
+  if (m.t === 'seats') { const t = V.tables[m.table]; if (!t) return '';
+    const taken = m.p === '+' ? Math.min(t.seats, seatsUsed(t.id)) : 0, free = t.seats - taken, top = Math.min(12, Math.max(6, free + 2)), sug = Math.max(1, Math.min(2, free || 2));
+    const chair = i => h`<i class="${i < taken ? 'taken' : ''}"></i>`, upper = Math.ceil(t.seats / 2);
+    return Sheet(`Guests at ${t.name}`, h`<p class="seat-sub"><b>How many people are sitting?</b><span class="dim">${t.area} · ${t.seats} seat${t.seats === 1 ? '' : 's'}${taken ? ` · ${taken} taken by the other group${E.ordersAt(V, t.id).length > 1 ? 's' : ''}, ${free} free` : ''}</span></p>
+      <div class="mtable" aria-hidden="true"><div class="mrow">${Array.from({ length: upper }, (_, i) => chair(i))}</div><div class="mtop">${t.name}</div><div class="mrow">${Array.from({ length: t.seats - upper }, (_, i) => chair(upper + i))}</div></div>
+      <div class="seatpick" role="group" aria-label="Guests">${Array.from({ length: top }, (_, i) => i + 1).map(n => h`<button class="${n === sug ? 'sug' : ''} ${n > free ? 'extra' : ''}" data-do="seat:${n}" aria-label="${n} guest${n === 1 ? '' : 's'}${n > free ? ', more than the free seats' : ''}"><b class="num">${n}</b><small>${n > free ? 'extra chairs' : n === 1 ? 'guest' : 'guests'}</small></button>`)}</div>
+      <div class="seatmore"><span>More people</span><span class="step"><button data-do="seatn:-1" aria-label="Fewer">${ic('minus')}</button><b class="num">${m.n}</b><button data-do="seatn:1" aria-label="More">${ic('plus')}</button></span><button class="btn pri" data-do="seat:${m.n}">Start with ${m.n}</button></div>`); }
   if (m.t === 'umenu') return Sheet('Signed in', h`<div class="ucard"><span class="uav lg">${V.me.name[0]}</span><div><b>${V.me.name}</b><span class="dim">${E.ROLES[V.me.role]}${Host.demo ? '' : ' · signs out after ' + (V.settings.lockMin == null ? 10 : V.settings.lockMin) + ' min idle'}</span></div></div>
   <div><h3 class="uh">Screen size on this device</h3>${SizePick()}</div><button class="btn big warn" data-do="lock">${ic('out')}Sign out</button>`);
   if (m.t === 'approve') return Sheet('Manager PIN', h`<p>${m.why}${Host.demo ? ' In this demo the manager PIN is 6666.' : ''}</p>${dots(m.pin.length)}${pad('ap')}`);
@@ -663,7 +702,7 @@ function nav() {
   if (r === 'kitchen') return U.screen === 'guest' ? h`<header id="top"><b>${V.settings.name}</b><nav></nav><button class="btn" data-do="go:kitchen">Back to kitchen</button></header>` : '';
   tabs.push(['floor', h`Tables${rd ? h`<em class="num">${rd}</em>` : ''}`]); if (r === 'waiter') tabs.push(['mine', 'My orders']); if (boss()) tabs.push(['kitchen', 'Kitchen']); if (sells() && !boss()) tabs.push(['bills', 'Bills']); if ((can('item.save') || can('item.stock')) && !boss()) tabs.push(['owner', 'Menu']); if (sells() && drawer()) tabs.push(['drawer', h`Drawer${!V.shift ? h`<em class="num off">closed</em>` : ''}`]); if (boss()) tabs.push(['owner', 'Manage']);
   const on = { order: 'floor', pay: 'floor', done: 'floor', board: boss() ? 'owner' : 'bills', bills: boss() ? 'owner' : 'bills', guest: can('item.save') || can('item.stock') ? 'owner' : '' }[U.screen] || U.screen;
-  return h`<header id="top" class="${on === 'kitchen' || on === 'board' ? 'dk' : ''}"><img class="brand-mark" src="img/kaaya-mark.png" alt="" width="40" height="40"><b>${V.settings.name}</b><nav aria-label="Screens">${tabs.length > 1 && tabs.map(([k, n]) => h`<button class="${on === k ? 'on' : ''}" ${on === k && raw('aria-current="page"')} data-do="go:${k}">${n}</button>`)}</nav><button class="btn ubtn" data-do="umenu" aria-label="${V.me.name}, ${E.ROLES[V.me.role]}. Screen size and sign out"><span class="uav">${V.me.name[0]}</span><span class="un"><b>${V.me.name}</b><small>${E.ROLES[V.me.role]}</small></span></button></header>`;
+  return h`<header id="top" class="${on === 'kitchen' || on === 'board' ? 'dk' : ''}"><img class="brand-mark" src="img/kaaya-mark.png" alt="" width="40" height="40"><b>${V.settings.name}</b><nav aria-label="Screens">${tabs.length > 1 && tabs.map(([k, n]) => h`<button class="${on === k ? 'on' : ''}" ${on === k && raw('aria-current="page"')} data-do="go:${k}">${n}</button>`)}</nav>${(() => { const n = nextList().length; return h`<button class="btn icon nbell ${n ? 'has' : ''} ${Date.now() - bellPing < 2000 ? 'ping' : ''}" data-do="nextshow" aria-label="Do next: ${n ? n + ' waiting' : 'nothing waiting'}" title="Do next">${ic('bell')}${n ? h`<em class="num">${n}</em>` : ''}</button>`; })()}<button class="btn ubtn" data-do="umenu" aria-label="${V.me.name}, ${E.ROLES[V.me.role]}. Screen size and sign out"><span class="uav">${V.me.name[0]}</span><span class="un"><b>${V.me.name}</b><small>${E.ROLES[V.me.role]}</small></span></button></header>`;
 }
 const Switch = (on, act, label) => h`<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${String(on)}" aria-label="${label}" data-do="${act}"><i></i></button>`;
 /* monthly report: the month at a glance, to print or hand to the accountant */
@@ -753,7 +792,7 @@ function draw() {
   if (U.screen === 'order' && (!U.key || (U.key[0] === 'o' && !cur()) || (U.key[0] === 't' && !V.tables[kp().id]))) U.screen = 'floor';
   if (V.me.role !== 'kitchen' && !V.cats[U.cat]) U.cat = cats()[0]?.id || null;
   const body = SCREENS[U.screen]();
-  paint(root, h`${strip}${nav()}${!linked ? h`<div id="net">No connection to the counter computer. Trying again. Do not close this screen.</div>` : ''}<main data-k="${U.screen}">${body}</main><div id="modal">${Modal()}</div>`);
+  paint(root, h`${strip}${nav()}${!linked ? h`<div id="net">No connection to the counter computer. Trying again. Do not close this screen.</div>` : ''}<main data-k="${U.screen}">${body}</main><div id="rpop">${ReadyPop()}</div><div id="modal">${Modal()}</div>`);
   packRail();
   const ph = $('#phone'); if (ph && U.pay && document.activeElement !== ph) ph.value = U.pay.phone;
   const cn = $('#cname'); if (cn && U.pay && document.activeElement !== cn) cn.value = U.pay.name;
@@ -764,7 +803,7 @@ function onState(s) {
   if (first) { U.drafts = store.get('drafts.' + s.me.id, {}); if (!Host.demo && stale(s)) { V = null; Host.logout(); return; } used(); }
   const kots = new Set(), rd = new Set(); orders().forEach(o => o.lines.forEach(l => { const mine = !U.station || l.stn === U.station; if (l.st === 'new' && mine) kots.add(l.id); if (l.st === 'void' && !l.ack && mine) kots.add('x' + l.id); if (l.st === 'ready') rd.add(l.id); if (l.tell) rd.add('t' + l.id); }));
   if (seen && U.sound) { if (U.screen === 'kitchen' && [...kots].some(k => !seen.kots.has(k))) beep([880, 1175, 880]); else if (V.me.role !== 'kitchen' && !boss() && [...rd].some(k => !seen.rd.has(k))) { beep([660, 880]); } }
-  if (seen && V.me.role !== 'kitchen' && !boss() && U.screen !== 'kitchen') { const o = orders().find(x => x.lines.some(l => l.st === 'ready' && !seen.rd.has(l.id))); if (o) toast(`Food ready for ${E.label(V, o)}`, 'ready'); }
+  if (seen && V.me.role !== 'kitchen' && !boss() && U.screen !== 'kitchen') { const fresh = orders().filter(x => x.lines.some(l => l.st === 'ready' && !seen.rd.has(l.id))).map(x => x.id); if (fresh.length) popReady(fresh); }
   if (seen && U.screen === 'kitchen' && [...kots].some(k => k[0] !== 'x' && !seen.kots.has(k))) toast('New order', 'sent');
   seen = { kots, rd };
   if (U.screen === 'owner' && U.tab === 'guests' && U.cv !== s.custVer) refresh();
@@ -780,8 +819,22 @@ const ACT = {
   async pin(k) { U.pin = digit(U.pin, k, 4); draw(); if (U.pin.length === 4) { const p = U.pin; try { await Host.login(p); U.testers = undefined; } catch (e) { toast(e.message, true); } U.pin = ''; } },
   ap(k) { m().pin = digit(m().pin, k, 4); if (m().pin.length === 4) m().go(m().pin); },
   lock() { Host.logout(); }, go, toastAct() { const f = toast.act; $('#toast').className = ''; toast.act = null; if (f) f(); }, shut() { U.modal = null; }, stay() {},
-  open(k, id, p) { U.key = [k, id, p].filter(Boolean).join(':'); U.screen = 'order'; U.q = ''; U.side = false; U.modal = null; }, groups(t) { U.modal = { t: 'groups', table: t }; }, deliver() { const to = U.key === 'n:deliver' ? 'n:take' : 'n:deliver', d = draft(); setDraft([]); U.names[to] = U.names[U.key]; U.key = to; setDraft(d); }, new(t) { U.key = 'n:' + t; U.screen = 'order'; U.q = ''; }, cat(c) { U.cat = c; U.q = ''; const q = $('#q'); if (q) q.value = ''; const el = $('.items'); if (el) el.scrollTop = 0; },
-  tap(id) { tap(V.items[id]); }, side() { U.side = !U.side; }, guest(n) { const o = cur(), g = U.guests[U.key] || (o ? o.guests : defGuests()); U.guests[U.key] = Math.min(60, Math.max(1, g + Number(n))); },
+  open(k, id, p) {
+    const key = [k, id, p].filter(Boolean).join(':');   // a new table, or a new group at a shared one: first ask how many guests
+    if (k === 't' && V.tables[id] && !U.drafts[key] && !U.guests[key] && (p === '+' || !E.ordersAt(V, id).length)) { const t = V.tables[id], free = p === '+' ? Math.max(0, t.seats - seatsUsed(id)) : t.seats; U.modal = { t: 'seats', table: id, p: p || '', n: Math.min(60, Math.max(13, free + 3)) }; return; }
+    U.key = key; U.screen = 'order'; U.q = ''; U.side = false; U.modal = null;
+  },
+  seat(n) { const m = U.modal; if (!m || m.t !== 'seats') return; const key = ['t', m.table, m.p].filter(Boolean).join(':'); U.guests[key] = Math.min(60, Math.max(1, Number(n) || 1)); U.key = key; U.screen = 'order'; U.q = ''; U.side = false; U.modal = null; },
+  seatn(d) { const m = U.modal; if (m && m.t === 'seats') m.n = Math.min(60, Math.max(1, m.n + Number(d))); },
+  nextshow() { U.modal = { t: 'next' }; },
+  popaway() { popAway(); },
+  popserve(id) { if (V.orders[id]) ACT.serve(id); }, groups(t) { U.modal = { t: 'groups', table: t }; }, deliver() { const to = U.key === 'n:deliver' ? 'n:take' : 'n:deliver', d = draft(); setDraft([]); U.names[to] = U.names[U.key]; U.key = to; setDraft(d); }, new(t) { U.key = 'n:' + t; U.screen = 'order'; U.q = ''; }, cat(c) { U.cat = c; U.q = ''; const q = $('#q'); if (q) q.value = ''; const el = $('.items'); if (el) el.scrollTop = 0; },
+  tap(id) { tap(V.items[id]); }, side() { U.side = !U.side; },
+  guest(n) {   // a sent order saves the new number by itself, a moment after the last tap
+    const o = cur(), key = U.key, g = Math.min(60, Math.max(1, (U.guests[key] || (o ? o.guests : defGuests())) + Number(n))); U.guests[key] = g;
+    if (!o || o.type !== 'dine' || !open(o)) return; const id = o.id; clearTimeout(guestT);
+    guestT = setTimeout(() => { const v = U.guests[key]; if (!V || !V.orders[id] || v == null) return; if (V.orders[id].guests === v) { delete U.guests[key]; draw(); return; } run('order.guests', { order: id, guests: v }, () => { if (V && V.orders[id]) V.orders[id].guests = v; if (U.guests[key] === v) delete U.guests[key]; }); }, 700);
+  },
   qty(i, n) { const d = draft().slice(); d[i] = { ...d[i], qty: Math.min(99, d[i].qty + Number(n)) }; setDraft(d.filter(x => x.qty > 0)); },
   edit(i) { const d = draft()[i]; U.modal = { t: 'item', item: d.item, qty: d.qty, note: d.note, opts: d.opts.slice(), edit: Number(i) }; },
   opt(g, o) { g = +g; o = +o; const grp = V.items[m().item].groups[g], on = m().opts.some(x => x[0] === g && x[1] === o); let mine = m().opts.filter(x => x[0] === g); if (on) { if (mine.length > grp.min) mine = mine.filter(x => x[1] !== o); } else if (grp.max === 1) mine = [[g, o]]; else if (mine.length < grp.max) mine.push([g, o]); m().opts = [...m().opts.filter(x => x[0] !== g), ...mine].sort((a, b) => a[0] - b[0] || a[1] - b[1]); },
@@ -910,8 +963,8 @@ document.addEventListener('keydown', e => {
   if (U.screen === 'order') { if (e.key === 'F2') { e.preventDefault(); send(); } else if (e.key === 'F4' && sells() && cur() && open(cur()) && !draft().length) { e.preventDefault(); startPay(cur().id); draw(); } else if (e.target.id === 'q' && e.key === 'Enter') { e.preventDefault(); const [c, n] = U.q.trim().split('*'), list = find(U.q), it = list.find(i => i.code === c) || list[0]; if (it && c) { tap(it, Math.min(99, Math.max(1, parseInt(n, 10) || 1))); U.q = e.target.value = ''; draw(); } } else if (!typing && /^[a-z0-9/]$/i.test(e.key)) $('#q').focus(); return; }
   if (typing) return; if (U.screen === 'pay' && U.pay.m === 'cash' && d) { U.pay.pad = true; ACT.cash(d); draw(); } if (U.screen === 'kitchen' && /^[1-9]$/.test(e.key)) { const b = document.querySelectorAll('.tk .go')[e.key - 1]; if (b) b.click(); }
 });
-let idle = 0, tick = 0, dashT = 0; const used = () => { idle = Date.now(); store.set('used', idle); };   // remembered on the device, so a reload or a reopened tab cannot skip the sign-out
-const lockOf = s => s.settings.lockMin == null ? 10 : s.settings.lockMin, stale = s => { const lock = lockOf(s), last = Math.max(idle, store.get('used', 0)); return s.me.role !== 'kitchen' && lock > 0 && Date.now() - last > lock * 6e4; };
+let idle = 0, tick = 0, dashT = 0, guestT = null; const used = () => { idle = Date.now(); store.set('used', idle); };   // remembered on the device, so a reload or a reopened tab cannot skip the sign-out
+const lockOf = s => s.settings.lockMin == null ? 10 : s.settings.lockMin, stale = s => { const lock = lockOf(s), last = Math.max(idle, store.get('used', 0)); return s.me.role !== 'kitchen' && lock > 0 && last > 0 && Date.now() - last > lock * 6e4; };   // never used on this device yet: not idle
 for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, used, true);
 setInterval(() => {
   if (!V) return;

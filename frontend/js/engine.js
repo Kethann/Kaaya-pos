@@ -30,7 +30,7 @@
   const finYear = t => { const d = new Date(t), y = d.getFullYear() - (d.getMonth() < 3 ? 1 : 0); return `${pad(y % 100, 2)}-${pad((y + 1) % 100, 2)}`; };
 
   const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Counter', waiter: 'Waiter', kitchen: 'Kitchen' };
-  const FLOOR = ['order.send', 'order.move', 'order.ask', 'line.serve', 'line.void', 'line.told'];
+  const FLOOR = ['order.send', 'order.move', 'order.ask', 'order.guests', 'line.serve', 'line.void', 'line.told'];
   const COOK = ['line.accept', 'line.reject', 'line.ready', 'line.back', 'line.ack'];
   const COUNTER = [...FLOOR, 'bill.pay', 'shift.open', 'shift.close', 'shift.cash', 'item.stock', 'item.save', 'cat.save', 'bill.send'];   // the counter keeps the menu up to date
   const MANAGER = [...COUNTER, ...COOK, 'bill.cancel', 'table.save', 'floor.save', 'cust.save'];
@@ -210,6 +210,8 @@
       else { o.table = to.id; delete o.part; }
       ctx.touch('orders', o.id); ctx.log(`Moved ${from} to ${label(S, o)}`); return { order: o.id, where: label(S, o) };
     },
+    // How many people sit at a table's order: changed on its own, without sending more food
+    'order.guests'(S, a, ctx) { const o = getOrder(S, a.order); if (o.type !== 'dine') no('Only a table has guests.'); const g = int(a.guests, 1, 60, 'Guests'); if (o.guests === g) return {}; o.guests = g; ctx.touch('orders', o.id); ctx.log(`${label(S, o)} now has ${g} guest${g === 1 ? '' : 's'}`); return {}; },
     'order.ask'(S, a, ctx) { const o = getOrder(S, a.order); o.ask = a.on !== false; ctx.touch('orders', o.id); return {}; },
     'line.ready'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'new') { l.st = 'ready'; l.acc = l.acc || ctx.now; l.readyAt = ctx.now; } else if (l.st === 'void') l.ack = true; shut(S, ctx, o); return {}; },
     'line.accept'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'new' && !l.acc) l.acc = ctx.now; ctx.touch('orders', o.id); return {}; },

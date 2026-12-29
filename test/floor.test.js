@@ -99,7 +99,7 @@ function app() {
   vm.runInContext(source('menu-view.js'), context);
   const code = source('app.js');
   vm.runInContext(code.slice(0, code.lastIndexOf('}')) + `
-    globalThis.ui = { U, ACT, view: s => { V = s; }, render: f => flat(f()), Floor, Order, PAGES, Modal, layBoxes, layHits };
+    globalThis.ui = { U, ACT, view: s => { V = s; }, render: f => flat(f()), Floor, Order, PAGES, Modal, layBoxes, layHits, ReadyPop, popReady, nav };
   }`, context);
   const S = Seed.base(); Seed.team.forEach(([name, role], i) => { S.staff['s' + i] = { id: 's' + i, name, role }; });
   const as = role => Object.values(S.staff).find(s => s.role === role);
@@ -183,7 +183,60 @@ test('the Tables screen shows each group on a shared table and opens the right o
   assert.match(html, /T8-A[\s\S]*T8-B|T8-B[\s\S]*T8-A/, 'Do next names the groups');
   a.ACT.groups('T8'); a.U.modal = { t: 'groups', table: 'T8' }; const sheet = a.render(a.Modal);
   assert.match(sheet, /2 groups at this table · 4 of 6 seats taken/); assert.match(sheet, /data-do="open:t:T8:\+"/); assert.equal((sheet.match(/class="grp-row/g) || []).length, 2);
-  a.ACT.open('t', 'T8', '+'); assert.equal(a.U.key, 't:T8:+'); assert.equal(a.U.modal, null);
-  const order = a.render(a.Order); assert.match(order, /<h1>T8, new group<\/h1>/); assert.match(order, /<b class="num" aria-label="2 guests">2<\/b>/, 'two of the free seats');
+  a.ACT.open('t', 'T8', '+'); assert.equal(a.U.modal.t, 'seats', 'a new group is first asked how many guests');
+  const seats = a.render(a.Modal); assert.match(seats, /Guests at T8/); assert.match(seats, /How many people are sitting/); assert.match(seats, /4 taken by the other groups, 2 free/); assert.equal((seats.match(/<i class="taken">/g) || []).length, 4, 'the taken chairs are shown');
+  assert.match(seats, /class="sug " data-do="seat:2"/, 'the free seats are suggested'); assert.match(seats, /class=" extra" data-do="seat:3"/, 'more than the free seats is marked');
+  a.ACT.seat(2); assert.equal(a.U.key, 't:T8:+'); assert.equal(a.U.modal, null);
+  const order = a.render(a.Order); assert.match(order, /<h1>T8, new group<\/h1>/); assert.match(order, /aria-label="2 guests">2<\/b><small class="num">\/6<\/small>/, 'two guests, of the six seats');
   a.U.key = 'o:' + g1.order; assert.match(a.render(a.Order), /<h1>T8-A<\/h1>[\s\S]*data-do="open:t:T8:\+"/, 'an open group offers New group');
+});
+
+test('a new table asks how many guests first; an open table or an unsent order opens straight away', () => {
+  const a = app(); a.see('waiter');
+  a.ACT.open('t', 'T2'); assert.equal(a.U.modal.t, 'seats'); assert.equal(a.U.screen, '', 'nothing opens until the guests are chosen');
+  let html = a.render(a.Modal); assert.match(html, /Guests at T2/); assert.match(html, /Main hall · 2 seats/); assert.equal((html.match(/<i class="">/g) || []).length, 2, 'two free chairs');
+  assert.equal((html.match(/data-do="seat:\d+"/g) || []).length, 7, 'numbers 1 to 6, and Start with the More people number');
+  a.ACT.seatn(1); a.ACT.seatn(-3); assert.equal(a.U.modal.n, 11); a.ACT.seat(4);
+  assert.equal(a.U.key, 't:T2'); assert.equal(a.U.screen, 'order'); assert.equal(a.U.guests['t:T2'], 4);
+  html = a.render(a.Order); assert.match(html, /class="step gstep over"/, 'four guests at a table for two is shown in red'); assert.match(html, /aria-label="4 guests">4<\/b><small class="num">\/2<\/small>/);
+  a.U.screen = 'floor'; a.U.key = null; a.U.modal = null; a.ACT.open('t', 'T2'); assert.equal(a.U.screen, 'order', 'guests already chosen: opens straight away');
+  a.U.screen = 'floor'; a.U.key = null; delete a.U.guests['t:T2']; a.U.drafts['t:T3'] = [{ item: 'i104', qty: 1, opts: [], note: '' }]; a.ACT.open('t', 'T3'); assert.equal(a.U.key, 't:T3', 'an unsent order opens straight away');
+  E.run(a.S, 'order.send', { type: 'dine', table: 'T4', guests: 3, lines: [{ item: 'i104', qty: 1 }] }, { now: Date.now(), actor: a.as('waiter'), touch() {}, drop() {}, log() {} }); a.see('waiter');
+  a.U.modal = null; a.ACT.open('t', 'T4'); assert.equal(a.U.key, 't:T4'); assert.equal(a.U.modal, null, 'a table with an order opens it');
+});
+
+test('the guest count of a sent order is saved on its own, by floor staff only', () => {
+  const S = Seed.base(); Seed.team.forEach(([name, role], i) => { S.staff['s' + i] = { id: 's' + i, name, role }; });
+  const as = role => Object.values(S.staff).find(s => s.role === role), logs = [], touched = [];
+  const ctx = role => ({ now: Date.now(), actor: as(role), touch: (k, id) => touched.push(k + ':' + id), drop() {}, log: w => logs.push(w) });
+  const o = E.run(S, 'order.send', { type: 'dine', table: 'T1', guests: 2, lines: [{ item: 'i104', qty: 1 }] }, ctx('waiter')).order;
+  E.run(S, 'order.guests', { order: o, guests: 3 }, ctx('waiter')); assert.equal(S.orders[o].guests, 3); assert.deepEqual(logs.slice(-1), ['T1 now has 3 guests']); assert.ok(touched.includes('orders:' + o));
+  const n = logs.length; E.run(S, 'order.guests', { order: o, guests: 3 }, ctx('cashier')); assert.equal(logs.length, n, 'the same number changes nothing');
+  E.run(S, 'order.guests', { order: o, guests: 1 }, ctx('manager')); assert.equal(S.orders[o].guests, 1); assert.deepEqual(logs.slice(-1), ['T1 now has 1 guest']);
+  assert.throws(() => E.run(S, 'order.guests', { order: o, guests: 4 }, ctx('kitchen')), /cannot do that/);
+  for (const g of [0, 61, 2.5, 'x']) assert.throws(() => E.run(S, 'order.guests', { order: o, guests: g }, ctx('waiter')), /Guests is not valid/);
+  const tk = E.run(S, 'order.send', { type: 'take', lines: [{ item: 'i104', qty: 1 }] }, ctx('cashier')).order;
+  assert.throws(() => E.run(S, 'order.guests', { order: tk, guests: 2 }, ctx('cashier')), /Only a table has guests/);
+  assert.throws(() => E.run(S, 'order.guests', { order: 'nope', guests: 2 }, ctx('waiter')), /already closed/);
+});
+
+test('food ready: a big card with Served, then it waits in Do next until it is served', () => {
+  const a = app(), at = { now: Date.now() - 6e4, actor: null, touch() {}, drop() {}, log() {} }, as = r => ({ ...at, actor: a.as(r) });
+  const o = E.run(a.S, 'order.send', { type: 'dine', table: 'T5', guests: 2, lines: [{ item: 'i104', qty: 2 }, { item: 'i101', qty: 1 }] }, as('waiter')).order;
+  const tk = E.run(a.S, 'order.send', { type: 'take', name: 'Rahul', lines: [{ item: 'i104', qty: 1 }] }, as('cashier')).order;
+  for (const id of [o, tk]) E.run(a.S, 'line.ready', { order: id, lines: a.S.orders[id].lines.map(l => l.id) }, as('kitchen'));
+  a.see('waiter'); a.popReady([o, tk]);
+  let html = a.render(a.ReadyPop);
+  assert.match(html, /class="rpop/); assert.match(html, /<b>Food ready<\/b><small>2 orders to take out<\/small>/);
+  assert.match(html, /<span class="rp-name">T5<\/span><p><b>2 [^<]+, 1 [^<]+<\/b><small><span class="num">Order #1<\/span> · your order · ready/);
+  assert.match(html, new RegExp(`data-do="popserve:${o}">Served<`)); assert.match(html, new RegExp(`<span class="rp-name">Token 1</span>[\\s\\S]*data-do="popserve:${tk}">Handed over<`));
+  assert.match(html, /data-do="popaway">Later</); assert.match(html, /Moves to Do next/);
+  assert.match(a.render(a.nav), /class="btn icon nbell has [^"]*" data-do="nextshow" aria-label="Do next: 2 waiting"[^>]*>[\s\S]*<em class="num">2<\/em>/, 'the top bar counts what waits');
+  a.ACT.nextshow(); html = a.render(a.Modal); assert.match(html, /aria-label="Do next"/); assert.equal((html.match(/class="todo ready"/g) || []).length, 2, 'Do next lists both from any screen');
+  E.run(a.S, 'line.serve', { order: o, lines: a.S.orders[o].lines.map(l => l.id) }, as('waiter')); a.see('waiter');
+  html = a.render(a.ReadyPop); assert.doesNotMatch(html, /popserve:${o}/, 'served food leaves the card'); assert.match(html, /Take it to the guest/);
+  assert.equal((a.render(a.Modal).match(/class="todo ready"/g) || []).length, 1, 'and leaves Do next');
+  E.run(a.S, 'line.serve', { order: tk, lines: a.S.orders[tk].lines.map(l => l.id) }, as('cashier')); a.see('waiter');
+  assert.equal(a.render(a.ReadyPop), '', 'nothing ready: no card');
+  assert.match(a.render(a.nav), /aria-label="Do next: nothing waiting"/);
 });
