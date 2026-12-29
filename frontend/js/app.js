@@ -108,7 +108,6 @@ const ROLE_NAME = { owner: 'Owner', manager: 'Manager', cashier: 'Counter', wait
 // Test accounts: the sample staff, listed only while they still use the guide's PINs (the server decides). Tap one to sign in.
 const Testers = () => { if (U.testers === undefined) { U.testers = null; if (Host.testers) Host.testers().then(t => { U.testers = t; draw(); }); } const t = U.testers || [];
   return t.length ? h`<section class="testers" aria-label="Test accounts"><h3>Test accounts</h3><p class="dim">Tap one to sign in. They go away once the PINs are changed in Users &amp; access.</p><div class="tlist">${t.map(x => h`<button data-do="tlogin:${x.pin}"><b>${x.name}</b><span>${ROLE_NAME[x.role] || x.role}</span><em>${x.pin}</em></button>`)}</div></section>` : ''; };
-// Opened through the shop's pages.dev address, that page adds a pointer to the online sales dashboard (dashboard/functions).
 const Login = () => h`<div class="login"><div class="a"><div class="lmark"><img src="/img/kaaya-icon-512.png" alt="" width="512" height="512" decoding="async"><span>Kaaya Cafe and Restaurant</span></div><div class="lintro"><h1>Kaaya POS</h1><p>Billing, orders and kitchen. Enter your PIN to open your screen.</p></div></div><div class="b"><button class="btn icon aa pinaa" data-do="zoom" aria-label="Screen size">Aa</button><h2 style="text-align:center">Your PIN</h2>${dots(U.pin.length)}${pad('pin')}${Testers()}</div></div>`;
 
 /* ---------- tables ---------- */

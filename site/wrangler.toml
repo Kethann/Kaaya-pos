@@ -1,4 +1,4 @@
-# The kaaya-pos website on Cloudflare Pages: Kaaya POS at /, Kaaya Sales at /dashboard/ (functions/[[path]].js).
+# The kaaya-pos website on Cloudflare Pages: Kaaya POS for everyone at one address (functions/[[path]].js).
 # Deploy from this folder: npx wrangler pages deploy
 name = "kaaya-pos"
 pages_build_output_dir = "public"

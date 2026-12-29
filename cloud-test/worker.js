@@ -2,8 +2,7 @@
    so the team and clients can try it from anywhere while the laptop is off. It holds sample data only: the shop's real
    data stays on the counter computer. The website (kaaya-pos.pages.dev) reaches it through a service binding; it has no
    public address of its own (workers_dev = false in wrangler.toml).
-   Left out on purpose, because they belong to the real shop computer: daily backup files, the online copy to Firebase
-   (Kaaya Sales) and sending the menu to a website. Read docs/ONLINE.md. */
+   Left out on purpose, because they belong to the real shop computer: daily backup files and sending the menu to a website. Read docs/ONLINE.md. */
 import './ist.js';                                         // first: Date runs on India time, like the counter computer
 import crypto from 'node:crypto';
 import { DurableObject } from 'cloudflare:workers';

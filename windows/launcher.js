@@ -2,7 +2,6 @@
    The exe carries Node inside it and runs backend/ and frontend/ from its own folder, so keep it in the cafe-pos folder.
      CafePOS.exe                 start the POS
      CafePOS.exe --demo          start with sample orders
-     CafePOS.exe --cloud-check   check the online copy settings (docs/ONLINE.md)
      CafePOS.exe --no-browser    start without opening the browser */
 'use strict';
 const path = require('node:path'), fs = require('node:fs'), { createRequire } = require('node:module'), { spawn, spawnSync } = require('node:child_process');
@@ -21,11 +20,10 @@ const answers = () => fetch(`http://127.0.0.1:${PORT}/api/menu`, { signal: Abort
 
 async function main() {
   process.title = 'Cafe POS: keep this window open';
-  if (![path.join('backend', 'server.js'), path.join('backend', 'cloud.js'), path.join('frontend', 'index.html')].every(f => fs.existsSync(path.join(DIR, f)))) {
+  if (![path.join('backend', 'server.js'), path.join('frontend', 'index.html')].every(f => fs.existsSync(path.join(DIR, f)))) {
     console.log(`\n  CafePOS.exe must stay in the cafe-pos folder, next to the backend and frontend folders.\n  It is now in: ${DIR}\n`); process.exitCode = 1; return;
   }
   const load = createRequire(path.join(DIR, 'backend', 'server.js'));
-  if (has('--cloud-check')) { await load('./cloud.js').check(process.env.POS_DATA || path.join(DIR, 'data')); hold(); return; }
   if (await answers()) { console.log(`\n  The POS is already running. Opening it in the browser.\n`); if (!has('--no-browser')) openBrowser(); await new Promise(r => setTimeout(r, 2500)); return; }
   load('./server.js');
   if (has('--no-browser')) return;

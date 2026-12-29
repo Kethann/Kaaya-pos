@@ -1,1 +1,1 @@
-{"name":"cafe-pos","version":"1.0.0","private":true,"engines":{"node":">=22.13"},"scripts":{"start":"node backend/server.js","demo":"node backend/server.js --demo","test":"node --test","build-exe":"node windows/build.js","cloud-check":"node backend/cloud.js --check"}}
+{"name":"cafe-pos","version":"1.0.0","private":true,"engines":{"node":">=22.13"},"scripts":{"start":"node backend/server.js","demo":"node backend/server.js --demo","test":"node --test","build-exe":"node windows/build.js"}}

@@ -21,7 +21,7 @@ Any recent Android tablet or phone (Chrome), iPad or iPhone (Safari, iOS 15 or n
 - **Lost Wi-Fi:** each screen reconnects by itself within 40 seconds, and at once when a sleeping tablet wakes.
 - **Older iPads** (iPad Air 2, iPad mini 4, iOS 15) work, with slightly plainer colours.
 
-To see sales on your phone from anywhere, switch on the online copy: [docs/ONLINE.md](docs/ONLINE.md). To start the POS by itself after a power cut: [docs/EXE.md](docs/EXE.md).
+To open the POS from anywhere (the owner sees every report with their PIN): [docs/ONLINE.md](docs/ONLINE.md). To start the POS by itself after a power cut: [docs/EXE.md](docs/EXE.md).
 
 ## Open it in VS Code
 
@@ -40,8 +40,8 @@ cafe-pos/
 ├─ README.md          this guide
 ├─ package.json       npm run start | demo | test | build-exe | cloud-check
 ├─ frontend/          the screens every device opens (plain HTML, CSS and JavaScript)
-├─ backend/           the server on the counter computer: data, devices, backups, online copy
-├─ dashboard/         the website kaaya-pos.pages.dev: Kaaya POS for everyone, Kaaya Sales for the owner
+├─ backend/           the server on the counter computer: data, devices, backups
+├─ site/              the website kaaya-pos.pages.dev: Kaaya POS for everyone, one PIN screen
 ├─ cloud-test/        the cloud test version of the POS on Cloudflare, for demos (sample data only)
 ├─ windows/           builds CafePOS.exe, plus the Windows helpers
 ├─ docs/              guides: EXE, ONLINE, WEBSITE, RESEARCH
@@ -62,24 +62,20 @@ cafe-pos/
 | | `js/upi-qr.js` | UPI QR codes with the amount filled in |
 | | `css/app.css` | Colours and layout |
 | | `img/`, `fonts/` | Kaaya logo and app icons, the Anek Latin font |
-| `docs/` | `EXE.md`, `ONLINE.md`, `WEBSITE.md` | Guides: the exe and power cuts, the owner's online copy, the restaurant website |
+| `docs/` | `EXE.md`, `ONLINE.md`, `WEBSITE.md` | Guides: the exe and power cuts, opening the POS from anywhere, the restaurant website |
 | | `RESEARCH.md` | Which open-source POS projects were studied, and why no code was copied |
 | `backend/` | `server.js` | Saves the data, serves `frontend/` and connects the devices |
-| | `cloud.js` | The online copy: sends bills to the owner's Firebase ([docs/ONLINE.md](docs/ONLINE.md)) |
-| `dashboard/` | `firebase.json`, `public/` | The owner's dashboard and its Firestore rules. The online check fills in the rest |
-| | `functions/`, `wrangler.toml` | The kaaya-pos.pages.dev website: the POS at `/`, the dashboard at `/dashboard/` |
+| `site/` | `functions/`, `wrangler.toml`, `public/` | The kaaya-pos.pages.dev website: the POS at `/`, and the screen shown while the counter computer is off |
 | `cloud-test/` | `worker.js`, `ist.js`, `wrangler.toml` | The POS on Cloudflare for demos while the laptop is off: same rules, sample data, India time ([docs/ONLINE.md](docs/ONLINE.md)) |
 | `windows/` | `build.js`, `launcher.js` | Build `CafePOS.exe` ([docs/EXE.md](docs/EXE.md)) |
 | | `Start with Windows - ON.bat` / `OFF.bat` | Start the POS by itself when the computer starts, or stop that |
-| | `Online check.bat` | Tests the online copy step by step |
 
 ### Deploying each part
 
 | Part | Where it runs | How to update it |
 |---|---|---|
 | Backend + frontend | The counter computer, on the shop Wi-Fi | Copy the new `backend/` and `frontend/` folders over the old ones and restart the POS. `data/` is never touched. `CafePOS.exe` needs no rebuild |
-| Dashboard | Firebase Hosting, for the owner's phone | In `dashboard/`: `npx firebase-tools@latest deploy --only firestore:rules,hosting` ([docs/ONLINE.md](docs/ONLINE.md)) |
-| Website (kaaya-pos.pages.dev) | Cloudflare Pages | In `dashboard/`: `npx wrangler pages deploy --branch main` |
+| Website (kaaya-pos.pages.dev) | Cloudflare Pages | In `site/`: `npx wrangler pages deploy --branch main` |
 | Cloud test version | Cloudflare Workers | In `cloud-test/`: `npx wrangler deploy` (also after frontend changes) |
 | CafePOS.exe | The counter computer | Rebuild only to update Node: `npm run build-exe` |
 
@@ -114,7 +110,7 @@ Over the internet (the POS opened through a Cloudflare link instead of the shop 
 - **Waiter:** tap a free table, tap how many guests are sitting, then tap items and Send. The − and + next to the table name change the guests later; an order already sent saves the new number by itself.
 - **Food ready:** only the person who took the order gets the alert. A card opens at the top of their screen with the table, the dishes and a **Served** button (**Handed over** for takeaway). After 10 seconds it moves into **Do next**, so nothing is missed: the bell at the top shows how many things are waiting and opens the list. Keeping a finger or the mouse on the card holds it; **Later** moves it at once. Once served, it leaves Do next.
 - **Serving:** anyone on the floor can serve any order. Do next shows whose order each item is (your own come first), and the order shows who served each dish.
-- **Team numbers:** Analytics and Staff show, per person, the orders they took and the orders they served (each Served or Handed over tap on an order counts once). Food a bill marks as served when it closes a table counts for nobody. Kaaya Sales shows both too.
+- **Team numbers:** Analytics and Staff show, per person, the orders they took and the orders they served (each Served or Handed over tap on an order counts once). Food a bill marks as served when it closes a table counts for nobody.
 - **Kitchen:** Accept a new ticket, then Ready when it is done. Reject sends a message with the reason to the waiter and counter. The sound repeats until a ticket is accepted. Keys 1 to 9 also work, and Undo stays for 8 seconds.
 - **Sold out:** the counter taps Sold out and picks the item. It fades and moves to the end of its category for waiters and customers.
 

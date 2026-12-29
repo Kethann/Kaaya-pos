@@ -1,12 +1,12 @@
 /* The counter computer runs this. Tablets and the kitchen screen open it over the shop Wi-Fi.
-   Needs only Node 22.13 or newer: no npm install, no internet. The online copy for the owner (cloud.js) is optional. */
+   Needs only Node 22.13 or newer: no npm install, no internet. */
 'use strict';
 const major = process.versions.node.split('.').map(Number);
 if (major[0] < 22 || (major[0] === 22 && major[1] < 13)) { console.error(`This needs Node 22.13 or newer. You have ${process.versions.node}. Install the LTS version from nodejs.org.`); process.exit(1); }
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const ROOT = path.join(__dirname, '..');                    // the cafe-pos folder: frontend/ beside backend/, data/ at the top
-const E = require('../frontend/js/engine.js'), Data = require('../frontend/js/import-export.js'), Seed = require('../frontend/js/demo-seed.js'), Cloud = require('./cloud.js');
+const E = require('../frontend/js/engine.js'), Data = require('../frontend/js/import-export.js'), Seed = require('../frontend/js/demo-seed.js');
 
 const DEMO = process.argv.includes('--demo');
 const PORT = Number(process.env.PORT || 4300);
@@ -60,7 +60,6 @@ function backup(tag) {
 try { backup(); } catch (e) { console.error('Backup failed:', e.message); }
 db.prepare('DELETE FROM done WHERE at<?').run(Date.now() - 2 * 864e5);
 db.prepare('DELETE FROM sessions WHERE at<?').run(Date.now() - 864e5);
-const cloud = Cloud.start({ db, dir: DIR, demo: DEMO, info: () => ({ name: S.meta.settings.name, orders: Object.keys(S.orders).length }) });   // the owner's online copy (docs/ONLINE.md)
 
 /* ---------- PIN checks ---------- */
 const tries = new Map();   // address -> { n, until }
@@ -140,7 +139,7 @@ function command(who, body, ip, web) {
   try {
     const out = E.run(S, body.cmd, args, ctx) || {};
     tx(() => {
-      for (const [k, keep] of dirty) { const [kind, id] = k.split('\n'); if (keep && S[kind][id]) { put.run(kind, id, S[kind][id].at || 0, JSON.stringify(S[kind][id])); if (kind === 'bills') cloud.queue(id); } else del.run(kind, id); }
+      for (const [k, keep] of dirty) { const [kind, id] = k.split('\n'); if (keep && S[kind][id]) { put.run(kind, id, S[kind][id].at || 0, JSON.stringify(S[kind][id])); } else del.run(kind, id); }
       logs.forEach(w => addAudit.run(now, who.name, w, E.KIND(body.cmd))); db.prepare('INSERT INTO done VALUES(?,?,?)').run(key, now, JSON.stringify(out));
       if (body.cmd === 'staff.save' && (args.hash || args.off) && args.id) db.prepare('DELETE FROM sessions WHERE staff=? AND staff<>?').run(args.id, who.id);
     });
@@ -166,7 +165,7 @@ function restore(who, a) {
     for (const k of Data.KINDS) for (const id in b.data[k]) put.run(k, id, b.data[k][id].at || 0, JSON.stringify(b.data[k][id]));
     b.history.forEach(h => addAudit.run(...h)); addAudit.run(Date.now(), who.name, `Restored the backup of ${b.cafe} made on ${b.made ? new Date(b.made).toLocaleString('en-IN') : 'an unknown date'}`, 'setup');
   });
-  load(); custVer++; webWait = 2000; sendMenu(); cloud.fill(true);
+  load(); custVer++; webWait = 2000; sendMenu();
   for (const c of screens) c.res.end(); screens.clear();
   return sum;
 }
@@ -271,6 +270,6 @@ const server = http.createServer(async (req, res) => {
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `The POS is already running on port ${PORT}.` : e); process.exit(1); });
 server.listen(PORT, () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
-  console.log(`\n  ${S.meta.settings.name} POS is running${DEMO ? ' with sample orders (demo data, wiped on restart)' : ''}\n\n  On this computer      http://localhost:${PORT}${ips.map(i => `\n  On tablets / kitchen  http://${i}:${PORT}`).join('')}\n  Online copy           ${cloud.line()}\n`);
+  console.log(`\n  ${S.meta.settings.name} POS is running${DEMO ? ' with sample orders (demo data, wiped on restart)' : ''}\n\n  On this computer      http://localhost:${PORT}${ips.map(i => `\n  On tablets / kitchen  http://${i}:${PORT}`).join('')}\n`);
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { db.close(); process.exit(0); });

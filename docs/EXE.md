@@ -12,7 +12,6 @@
 |---|---|
 | Start the POS | Double-click `CafePOS.exe` |
 | Try it with sample orders | Run `CafePOS.exe --demo` |
-| Test the online copy | Double-click `windows\Online check.bat` (see [ONLINE.md](ONLINE.md)) |
 | Start it when the computer starts | Double-click `windows\Start with Windows - ON.bat` |
 | Stop starting it by itself | Double-click `windows\Start with Windows - OFF.bat` |
 

@@ -133,7 +133,7 @@ test('PIN guessing is slowed, and PINs never reach the screens', async () => {
   const s = JSON.stringify(await live(owner)); assert.ok(!s.includes('hash')); const w = await live(waiter); assert.deepEqual(w.staff, []);
   let last; for (let i = 0; i < 6; i++) await login('0000').catch(e => { last = e.message; }); assert.match(last, /Too many wrong PINs/);
   assert.equal((await fetch(url + '/..%2fserver.js')).status, 404);
-  for (const f of ['/..%2fbackend%2fserver.js', '/..%2fbackend%2fcloud.js', '/..%2fdata%2fpos.db', '/..%2fpackage.json']) assert.equal((await fetch(url + f)).status, 404, f);
+  for (const f of ['/..%2fbackend%2fserver.js', '/..%2fdata%2fpos.db', '/..%2fpackage.json']) assert.equal((await fetch(url + f)).status, 404, f);
   assert.equal((await fetch(url + '/img/kaaya-mark.png')).headers.get('content-type'), 'image/png');
 });
 
