@@ -1461,3 +1461,54 @@ button.pt:focus-visible .pt-top{outline:3px solid var(--bill);outline-offset:2px
 .floor-legend .free i{background:#fff;border:1.5px solid #b9ae9b;color:#8a7f6c}
 @media(max-width:600px){.floor-legend{gap:6px}.floor-legend>span{padding:3px 9px 3px 3px;font-size:12px}.floor-legend i{width:22px;height:22px}.floor-legend i .ic{width:13px;height:13px}}
 @media print{.floor-legend i{background:none;color:var(--state,#555);border:1.5px solid currentColor}}
+/* Tables screen sections: each its own tinted panel, coloured heading band and icon, so Takeaway and every area stand apart */
+.halls .sec{--sec:#93702f;margin-bottom:18px;padding:0 14px 14px;border-radius:18px;background:#f8f2e8;background:color-mix(in oklab,var(--sec) 5%,var(--bg));border:1px solid var(--line);border-color:color-mix(in oklab,var(--sec) 24%,var(--line))}
+.halls .sec.tone0{--sec:#2c7a73}.halls .sec.tone1{--sec:#a5563a}.halls .sec.tone2{--sec:#7d4a78}.halls .sec.tone3{--sec:#5f7330}
+.halls .sec>.section-heading{margin:0 -14px 14px;padding:10px 12px 10px 12px;border-radius:17px 17px 0 0;background:var(--soft);background:color-mix(in oklab,var(--sec) 12%,var(--card));border-bottom:1px solid var(--line);border-bottom-color:color-mix(in oklab,var(--sec) 24%,var(--line))}
+.halls .sec h2,.next>.section-heading h2{display:flex;align-items:center;gap:9px;color:var(--sec);font-size:14px;letter-spacing:.07em;font-weight:780}
+.next{--sec:#602737}
+.sic{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:9px;background:var(--sec);color:#fff}
+.sic .ic{width:16px;height:16px;stroke-width:2.2}
+.halls .sec .section-count,.next>.section-heading .section-count{background:var(--card);color:var(--sec);border-color:var(--line);border-color:color-mix(in oklab,var(--sec) 28%,var(--line));font-weight:700}
+.halls .sec .tabs-t .tb.free{background:var(--card)}
+.halls .sec.zone .section-heading{margin-bottom:14px}
+@media(max-width:900px){
+  .next{background:#f7efe9;background:color-mix(in oklab,var(--sec) 5%,var(--bg))}
+  .area-chips{padding-right:30px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);scrollbar-width:none}
+  .area-chips::-webkit-scrollbar{display:none}
+  .halls .sec-take .tabs-t .new-order{grid-column:1/-1;flex-direction:row;min-height:54px;padding:8px 14px;gap:10px}
+  .halls .sec-take .new-order-icon{width:30px;height:30px}
+}
+@media(max-width:600px){
+  .floor-legend{flex-wrap:nowrap;overflow-x:auto;padding:2px 30px 2px 0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);scrollbar-width:none}
+  .floor-legend::-webkit-scrollbar{display:none}
+  .floor-legend>span{flex:none}
+  .halls .sec{padding:0 10px 10px;border-radius:16px;margin-bottom:14px}
+  .halls .sec>.section-heading{margin:0 -10px 10px;padding:8px 10px;border-radius:15px 15px 0 0}
+  .halls .sec h2,.next>.section-heading h2{font-size:13px;gap:8px}
+  .sic{width:26px;height:26px;border-radius:8px}
+}
+@media(max-width:560px){
+  .floor-head{flex-wrap:wrap;margin-bottom:14px}
+  .floor-head>div:first-child{min-width:0;flex:1 1 100%}
+  .floor-acts{width:100%;flex-wrap:nowrap}
+  .floor-acts .seg-s{flex:1}
+  .floor-acts .seg-s button{flex:1;justify-content:center}
+}
+@media print{.halls .sec,.halls .sec>.section-heading{background:none}}
+.floor-head .seg-s{flex:none;flex-wrap:nowrap}.floor-head .seg-s button{white-space:nowrap}
+@media(max-width:600px){.halls .sec.zone{padding:0 6px 8px}.halls .sec.zone>.section-heading{margin:0 -6px 8px}}
+/* the status guide sits in one tidy bar; the maps keep a calmer size on big screens */
+.floor-legend{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;gap:4px 2px;width:fit-content;max-width:100%}
+.floor-legend>span{background:none;border:0;padding:3px 10px 3px 3px}
+.halls .sec.zone .plan-box{margin-inline:auto}
+/* New takeaway takes its section's colour */
+.halls .sec-take .tabs-t .new-order{border:1.5px dashed #d8c49c;border-color:color-mix(in oklab,var(--sec) 40%,var(--line));background:#fbf5ea;background:color-mix(in oklab,var(--sec) 7%,var(--card));color:var(--sec)}
+.halls .sec-take .new-order-icon{border-color:color-mix(in oklab,var(--sec) 30%,var(--line));color:var(--sec)}
+@media(hover:hover){.halls .sec-take .tabs-t .new-order:hover{border-color:var(--sec);background:color-mix(in oklab,var(--sec) 12%,var(--card))}}
+/* Do next on big screens: a tinted side panel with a heading band */
+@media(min-width:901px){
+  .next{background:#f6eeea;background:color-mix(in oklab,var(--sec) 5%,var(--bg))}
+  .next>.section-heading{margin:-24px -18px 4px;padding:16px 18px 14px;background:color-mix(in oklab,var(--sec) 10%,var(--card));border-bottom:1px solid color-mix(in oklab,var(--sec) 22%,var(--line));position:sticky;top:-24px;z-index:2}
+}
+@media(max-width:600px){.floor-legend{width:auto;border-radius:12px;padding:4px 30px 4px 4px}}
