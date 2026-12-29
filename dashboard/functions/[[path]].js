@@ -88,8 +88,5 @@ export async function onRequest({ request, env }) {
   } catch { return offline(api); }
   // A tunnel with nothing behind it answers with Cloudflare's own error pages (502, 521-530): show ours instead.
   if (r.status === 502 || (r.status >= 520 && r.status <= 530)) return offline(api);
-  const out = new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
-  // Tell the POS pages where the sales dashboard is, so the login screen can link to it.
-  if (r.status === 200 && /^text\/html/.test(r.headers.get('Content-Type') || '')) return new HTMLRewriter().on('head', { element: e => e.append(`<meta name="kaaya-dashboard" content="${DASH}/">`, { html: true }) }).transform(out);
-  return out;
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
 }

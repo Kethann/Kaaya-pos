@@ -1367,7 +1367,6 @@ button.pt:focus-visible .pt-top{outline:3px solid var(--bill);outline-offset:2px
 /* login: test accounts, shown only while the sample PINs are in use */
 .testers{display:grid;gap:8px;margin-top:4px;padding-top:14px;padding-bottom:20px;border-top:1px dashed var(--line)}
 .testers h3{margin:0;font-size:15px}.testers p{margin:0;font-size:13px;line-height:1.35}
-.xlink{justify-self:center;align-self:center;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--pri,#602737);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .tlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tlist button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;text-align:left;min-height:52px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
 .tlist button:active{background:var(--soft)}@media(hover:hover){.tlist button:hover{border-color:var(--pri)}}
