@@ -1512,3 +1512,33 @@ button.pt:focus-visible .pt-top{outline:3px solid var(--bill);outline-offset:2px
   .next>.section-heading{margin:-24px -18px 4px;padding:16px 18px 14px;background:color-mix(in oklab,var(--sec) 10%,var(--card));border-bottom:1px solid color-mix(in oklab,var(--sec) 22%,var(--line));position:sticky;top:-24px;z-index:2}
 }
 @media(max-width:600px){.floor-legend{width:auto;border-radius:12px;padding:4px 30px 4px 4px}}
+/* whose order: a small chip on every Do next card */
+.whose{display:inline-flex;align-items:center;gap:4px;margin:0 8px 3px 0;padding:2px 8px 2px 6px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--dim);font-size:11.5px;font-weight:700;line-height:1.5;vertical-align:middle;white-space:nowrap}
+.whose .ic{width:12px;height:12px;stroke-width:2.3}
+.whose.me{background:#f3e7ea;background:color-mix(in oklab,var(--pri) 11%,var(--card));border-color:color-mix(in oklab,var(--pri) 26%,var(--line));color:var(--pri)}
+.sby{color:var(--ready,#23734d)!important;font-weight:650}
+/* team table: taken and served side by side */
+.team>*{grid-template-columns:minmax(0,1fr) 62px 62px 56px 96px}
+.team>button>b.srv{color:var(--ready,#23734d)}
+@media(max-width:560px){.team>*{grid-template-columns:minmax(0,1fr) 50px 54px 78px;gap:8px}.team>*>:nth-child(4){display:none}.team>*>:nth-child(3){display:block}}
+/* order screen: the same coloured panels as the Tables screen */
+.order{--sec:#602737}
+.ohead{background:#f6eeea;background:color-mix(in oklab,var(--sec) 4%,var(--bg));border-bottom:1px solid var(--line)}
+.ihead{padding:8px 12px;border-radius:12px;background:var(--soft);background:color-mix(in oklab,var(--c,#93702f) 11%,var(--card));border:1px solid var(--line);border-color:color-mix(in oklab,var(--c,#93702f) 24%,var(--line));border-left:4px solid var(--c,#93702f)}
+.ihead b{color:var(--ink)}
+.side>header{background:#f6eeea;background:color-mix(in oklab,var(--sec) 8%,var(--card));border-bottom-color:color-mix(in oklab,var(--sec) 20%,var(--line))}
+.side>header h2{display:flex;align-items:center;gap:9px;color:var(--sec)}
+.lines h3.lh{--lh:#93702f;display:flex;align-items:center;gap:7px;margin:14px 0 6px;padding:6px 10px;border-radius:10px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:780;color:var(--lh);background:color-mix(in oklab,var(--lh) 10%,var(--card));border-left:4px solid var(--lh)}
+.lines h3.lh .ic{width:15px;height:15px;stroke-width:2.2}
+.lines h3.lh.sent{--lh:#a8761c}.lines h3.lh.paid{--lh:#23734d}.lines h3.lh.draft{--lh:#602737}
+.lines h3.lh:first-child{margin-top:4px}
+.oidh{background:color-mix(in oklab,var(--sec) 5%,var(--soft));border:1px solid var(--line)}
+.foot{background:#f8f1ec;background:color-mix(in oklab,var(--sec) 5%,var(--card))}
+@media(min-width:901px){.order .cats{background:color-mix(in oklab,var(--sec) 3%,var(--bg))}}
+@media print{.ohead,.side>header,.foot,.ihead,.lines h3.lh{background:none}}
+/* sign-in: the logo, the cafe name and the intro all centred, one under the other */
+.lintro{justify-items:center;text-align:center}
+.login .a h1{max-width:none}
+.lintro p{max-width:32em}
+@media(min-width:901px){.login .a{place-content:center;grid-template-rows:auto auto;gap:30px}}
+@media(max-width:900px){.login .a{place-content:center;justify-items:center;padding:26px 22px 28px}.lmark{grid-auto-flow:row;place-content:center;justify-items:center;gap:12px}.lmark img{width:clamp(72px,16vw,104px)}.lmark span{text-align:center}}

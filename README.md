@@ -112,7 +112,9 @@ Over the internet (the POS opened through a Cloudflare link instead of the shop 
 
 - **Counter:** take orders and bill. The cash drawer is off; the owner can switch it on in Settings, More settings. Type an item code and Enter to add it. `306*2` adds two. F2 sends, F4 opens the bill, Esc goes back.
 - **Waiter:** tap a free table, tap how many guests are sitting, then tap items and Send. The − and + next to the table name change the guests later; an order already sent saves the new number by itself.
-- **Food ready:** a card opens at the top of the screen with the table, the dishes and a **Served** button (**Handed over** for takeaway). After 10 seconds it moves into **Do next**, so nothing is missed: the bell at the top shows how many things are waiting and opens the list. Keeping a finger or the mouse on the card holds it; **Later** moves it at once. Once served, it leaves Do next.
+- **Food ready:** only the person who took the order gets the alert. A card opens at the top of their screen with the table, the dishes and a **Served** button (**Handed over** for takeaway). After 10 seconds it moves into **Do next**, so nothing is missed: the bell at the top shows how many things are waiting and opens the list. Keeping a finger or the mouse on the card holds it; **Later** moves it at once. Once served, it leaves Do next.
+- **Serving:** anyone on the floor can serve any order. Do next shows whose order each item is (your own come first), and the order shows who served each dish.
+- **Team numbers:** Analytics and Staff show, per person, the orders they took and the orders they served (each Served or Handed over tap on an order counts once). Food a bill marks as served when it closes a table counts for nobody. Kaaya Sales shows both too.
 - **Kitchen:** Accept a new ticket, then Ready when it is done. Reject sends a message with the reason to the waiter and counter. The sound repeats until a ticket is accepted. Keys 1 to 9 also work, and Undo stays for 8 seconds.
 - **Sold out:** the counter taps Sold out and picks the item. It fades and moves to the end of its category for waiters and customers.
 

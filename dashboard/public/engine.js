@@ -30,7 +30,7 @@
   const finYear = t => { const d = new Date(t), y = d.getFullYear() - (d.getMonth() < 3 ? 1 : 0); return `${pad(y % 100, 2)}-${pad((y + 1) % 100, 2)}`; };
 
   const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Counter', waiter: 'Waiter', kitchen: 'Kitchen' };
-  const FLOOR = ['order.send', 'order.move', 'order.ask', 'line.serve', 'line.void', 'line.told'];
+  const FLOOR = ['order.send', 'order.move', 'order.ask', 'order.guests', 'line.serve', 'line.void', 'line.told'];
   const COOK = ['line.accept', 'line.reject', 'line.ready', 'line.back', 'line.ack'];
   const COUNTER = [...FLOOR, 'bill.pay', 'shift.open', 'shift.close', 'shift.cash', 'item.stock', 'item.save', 'cat.save', 'bill.send'];   // the counter keeps the menu up to date
   const MANAGER = [...COUNTER, ...COOK, 'bill.cancel', 'table.save', 'floor.save', 'cust.save'];
@@ -210,6 +210,8 @@
       else { o.table = to.id; delete o.part; }
       ctx.touch('orders', o.id); ctx.log(`Moved ${from} to ${label(S, o)}`); return { order: o.id, where: label(S, o) };
     },
+    // How many people sit at a table's order: changed on its own, without sending more food
+    'order.guests'(S, a, ctx) { const o = getOrder(S, a.order); if (o.type !== 'dine') no('Only a table has guests.'); const g = int(a.guests, 1, 60, 'Guests'); if (o.guests === g) return {}; o.guests = g; ctx.touch('orders', o.id); ctx.log(`${label(S, o)} now has ${g} guest${g === 1 ? '' : 's'}`); return {}; },
     'order.ask'(S, a, ctx) { const o = getOrder(S, a.order); o.ask = a.on !== false; ctx.touch('orders', o.id); return {}; },
     'line.ready'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'new') { l.st = 'ready'; l.acc = l.acc || ctx.now; l.readyAt = ctx.now; } else if (l.st === 'void') l.ack = true; shut(S, ctx, o); return {}; },
     'line.accept'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'new' && !l.acc) l.acc = ctx.now; ctx.touch('orders', o.id); return {}; },
@@ -221,7 +223,13 @@
     'line.told'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) delete l.tell; shut(S, ctx, o); return {}; },
     'line.back'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'ready') { l.st = 'new'; delete l.readyAt; } ctx.touch('orders', o.id); return {}; },
     'line.ack'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'void') l.ack = true; shut(S, ctx, o); return {}; },
-    'line.serve'(S, a, ctx) { const o = getOrder(S, a.order); for (const l of pickLines(o, a.lines)) if (l.st === 'ready') l.st = 'served'; shut(S, ctx, o); return {}; },
+    'line.serve'(S, a, ctx) {
+      const o = getOrder(S, a.order), bills = new Set();
+      for (const l of pickLines(o, a.lines)) if (l.st === 'ready') { l.st = 'served'; Object.assign(l, { servedAt: ctx.now, servedBy: ctx.actor.name, servedById: ctx.actor.id }); if (l.billed && S.bills[l.billed]) bills.add(l.billed); }
+      // food served after it was paid for: the bill keeps who served it, so the reports still count it
+      for (const id of bills) { S.bills[id].servers = byServer(o.lines.filter(l => l.billed === id), o.id); ctx.touch('bills', id); }
+      shut(S, ctx, o); return {};
+    },
     'line.void'(S, a, ctx) {
       const o = getOrder(S, a.order), l = pickLines(o, [a.line])[0]; if (!live(l)) no('That item is already cancelled.'); if (l.billed) no('That item is already billed.');
       const reason = text(a.reason, 80) || no('Choose a reason.'), qty = int(a.qty || l.qty, 1, l.qty, 'Quantity');
@@ -269,7 +277,7 @@
         c.points += earned + bonus; c.spent += p.total; ctx.touch('customers', phone);
       }
       const kots = [...new Set(lines.map(l => l.kot))].sort((x, y) => x - y);
-      const bill = Object.assign({ id, no: no_, at: ctx.now, by: ctx.actor.name, shift: (shift || dayShift(S, ctx)).id, type: o.type, where: label(S, o), order: o.id, kots, token: o.token || null, guests: plan ? 0 : o.guests, waiter: o.by, staff: byStaff(lines, o.id), cook: { n: lines.filter(l => l.readyAt).length, ms: sum(lines.filter(l => l.readyAt), l => l.readyAt - l.at) }, rows: rows(lines), gst: set.gst, gstIncluded: set.gstIncluded, payments: pays, tendered: a.tendered ? int(a.tendered, 0, 1e10, 'Cash') : 0, phone: phone || '', custName: c ? c.name : name, member: !!phone, points: { used: cut.points || 0, earned, bonus, left: c ? c.points : 0 }, why }, p);
+      const bill = Object.assign({ id, no: no_, at: ctx.now, by: ctx.actor.name, shift: (shift || dayShift(S, ctx)).id, type: o.type, where: label(S, o), order: o.id, kots, token: o.token || null, guests: plan ? 0 : o.guests, waiter: o.by, staff: byStaff(lines, o.id), servers: byServer(lines, o.id), cook: { n: lines.filter(l => l.readyAt).length, ms: sum(lines.filter(l => l.readyAt), l => l.readyAt - l.at) }, rows: rows(lines), gst: set.gst, gstIncluded: set.gstIncluded, payments: pays, tendered: a.tendered ? int(a.tendered, 0, 1e10, 'Cash') : 0, phone: phone || '', custName: c ? c.name : name, member: !!phone, points: { used: cut.points || 0, earned, bonus, left: c ? c.points : 0 }, why }, p);
       S.bills[id] = bill; ctx.touch('bills', id); ctx.log(`Bill ${no_} of ${rs(p.total)} for ${label(S, o)}, ${pays.length ? `paid by ${[...new Set(pays.map(x => ({ cash: 'cash', upi: 'UPI', card: 'card' })[x.m]))].join(' and ')}` : 'nothing to pay'}${plan ? ', part of the table' : ''} (${kots.map(k => '#' + k).join(', ')})`);
       if (p.disc) ctx.log(`Discount ${rs(p.disc)} on ${no_}${why ? ` (${why})` : ''}${ctx.approver ? `, approved by ${ctx.approver.name}` : ''}`);
       o.ask = false;
@@ -479,11 +487,18 @@
   function byStaff(lines, order) {
     const m = {}; for (const l of lines) { const t = m[l.byId || l.by] = m[l.byId || l.by] || { name: l.by, kots: [], items: 0, amt: 0, dishes: {} }, k = order + ':' + l.kot; if (!t.kots.includes(k)) t.kots.push(k); t.items += l.qty; t.amt += l.qty * l.price; t.dishes[l.name] = (t.dishes[l.name] || 0) + l.qty; } return m;
   }
+  // Who carried food to the guests. Any floor login can serve any order. A trip = one Served tap on one order.
+  // Helped = dishes served for an order someone else took. Food a bill marks as served by itself counts for nobody.
+  function byServer(lines, order) {
+    const m = {}; for (const l of lines) { if (l.st !== 'served' || !l.servedById) continue; const t = m[l.servedById] = m[l.servedById] || { name: l.servedBy, trips: [], items: 0, helped: 0 }, k = order + ':' + l.servedAt; if (!t.trips.includes(k)) t.trips.push(k); t.items += l.qty; if ((l.byId || l.by) !== l.servedById) t.helped += l.qty; } return m;
+  }
   function team(bills, orders) {
-    const m = new Map(), put = (id, t) => { const x = m.get(id) || { id, name: t.name, kots: new Set(), items: 0, amt: 0, dishes: {} }; m.set(id, x); x.name = t.name; t.kots.forEach(k => x.kots.add(k)); x.items += t.items; x.amt += t.amt; for (const d in t.dishes) x.dishes[d] = (x.dishes[d] || 0) + t.dishes[d]; };
-    for (const b of bills) if (!b.cancelled) for (const [id, t] of Object.entries(b.staff || {})) put(id, t);
-    for (const o of Object.values(orders || {})) for (const [id, t] of Object.entries(byStaff(unbilled(o), o.id))) put(id, t);
-    return [...m.values()].map(x => ({ id: x.id, name: x.name, orders: x.kots.size, items: x.items, amt: x.amt, dishes: Object.entries(x.dishes).sort((a, b) => b[1] - a[1]).slice(0, 5) })).sort((a, b) => b.orders - a.orders || b.amt - a.amt);
+    const m = new Map(), get = (id, name) => { const x = m.get(id) || { id, name, kots: new Set(), items: 0, amt: 0, dishes: {}, trips: new Set(), served: 0, helped: 0 }; m.set(id, x); if (name) x.name = name; return x; };
+    const put = (id, t) => { const x = get(id, t.name); t.kots.forEach(k => x.kots.add(k)); x.items += t.items; x.amt += t.amt; for (const d in t.dishes) x.dishes[d] = (x.dishes[d] || 0) + t.dishes[d]; };
+    const gave = (id, t) => { const x = get(id, t.name); t.trips.forEach(k => x.trips.add(k)); x.served += t.items; x.helped += t.helped; };
+    for (const b of bills) if (!b.cancelled) { for (const [id, t] of Object.entries(b.staff || {})) put(id, t); for (const [id, t] of Object.entries(b.servers || {})) gave(id, t); }
+    for (const o of Object.values(orders || {})) { const un = unbilled(o); for (const [id, t] of Object.entries(byStaff(un, o.id))) put(id, t); for (const [id, t] of Object.entries(byServer(un, o.id))) gave(id, t); }
+    return [...m.values()].map(x => ({ id: x.id, name: x.name, orders: x.kots.size, items: x.items, amt: x.amt, dishes: Object.entries(x.dishes).sort((a, b) => b[1] - a[1]).slice(0, 5), trips: x.trips.size, served: x.served, helped: x.helped })).sort((a, b) => b.orders - a.orders || b.trips - a.trips || b.amt - a.amt);
   }
   // What a login may see. The kitchen never receives prices, sales or customer numbers.
   function view(S, who, more = {}) {

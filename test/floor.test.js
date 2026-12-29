@@ -99,7 +99,7 @@ function app() {
   vm.runInContext(source('menu-view.js'), context);
   const code = source('app.js');
   vm.runInContext(code.slice(0, code.lastIndexOf('}')) + `
-    globalThis.ui = { U, ACT, view: s => { V = s; }, render: f => flat(f()), Floor, Order, PAGES, Modal, layBoxes, layHits, ReadyPop, popReady, nav };
+    globalThis.ui = { U, ACT, view: s => { V = s; }, render: f => flat(f()), Floor, Order, PAGES, Modal, layBoxes, layHits, ReadyPop, popReady, nav, myFresh };
   }`, context);
   const S = Seed.base(); Seed.team.forEach(([name, role], i) => { S.staff['s' + i] = { id: 's' + i, name, role }; });
   const as = role => Object.values(S.staff).find(s => s.role === role);
@@ -239,4 +239,60 @@ test('food ready: a big card with Served, then it waits in Do next until it is s
   E.run(a.S, 'line.serve', { order: tk, lines: a.S.orders[tk].lines.map(l => l.id) }, as('cashier')); a.see('waiter');
   assert.equal(a.render(a.ReadyPop), '', 'nothing ready: no card');
   assert.match(a.render(a.nav), /aria-label="Do next: nothing waiting"/);
+});
+
+test('serving: anyone on the floor may serve, the server is recorded and counted, also after payment', () => {
+  const S = Seed.base(); Seed.team.forEach(([name, role], i) => { S.staff['s' + i] = { id: 's' + i, name, role }; });
+  const waiters = Object.values(S.staff).filter(s => s.role === 'waiter'), [w1, w2] = waiters, as = role => Object.values(S.staff).find(s => s.role === role);
+  let t = Date.now() - 36e5; const ctx = actor => ({ now: (t += 1000), actor, touch() {}, drop() {}, log() {} });
+  assert.ok(w2, 'the sample team has two waiters');
+  // w1 takes T1; w2 carries it out
+  const a = E.run(S, 'order.send', { type: 'dine', table: 'T1', guests: 2, lines: [{ item: 'i104', qty: 2 }, { item: 'i101', qty: 1 }] }, ctx(w1)).order;
+  E.run(S, 'line.ready', { order: a, lines: S.orders[a].lines.map(l => l.id) }, ctx(as('kitchen')));
+  E.run(S, 'line.serve', { order: a, lines: S.orders[a].lines.map(l => l.id) }, ctx(w2));
+  for (const l of S.orders[a].lines) { assert.equal(l.servedById, w2.id); assert.equal(l.servedBy, w2.name); assert.ok(l.servedAt); }
+  let tm = E.team([], S.orders), x1 = tm.find(x => x.id === w1.id), x2 = tm.find(x => x.id === w2.id);
+  assert.equal(x1.orders, 1); assert.equal(x1.trips, 0, 'taking is not serving');
+  assert.equal(x2.orders, 0); assert.equal(x2.trips, 1, 'one Served tap = one trip'); assert.equal(x2.served, 3); assert.equal(x2.helped, 3, 'all for someone else’s order');
+  // billing keeps it: the bill carries who served
+  const b1 = E.run(S, 'bill.pay', { order: a, payments: [{ m: 'cash', amt: E.price(E.unbilled(S.orders[a]), S.meta.settings).total }] }, ctx(as('cashier'))).bill;
+  assert.deepEqual(Object.keys(b1.servers), [w2.id]); assert.equal(S.orders[a], undefined, 'paid and served: the table is free');
+  tm = E.team([b1], S.orders); assert.equal(tm.find(x => x.id === w2.id).trips, 1); assert.equal(tm.find(x => x.id === w1.id).orders, 1);
+  // takeaway paid first, handed over after: the bill learns who handed it over
+  const k = E.run(S, 'order.send', { type: 'take', lines: [{ item: 'i104', qty: 1 }] }, ctx(as('cashier'))).order;
+  const b2 = E.run(S, 'bill.pay', { order: k, payments: [{ m: 'cash', amt: E.price(E.unbilled(S.orders[k]), S.meta.settings).total }] }, ctx(as('cashier'))).bill;
+  assert.deepEqual(b2.servers, {}, 'nothing served yet');
+  E.run(S, 'line.ready', { order: k, lines: S.orders[k].lines.map(l => l.id) }, ctx(as('kitchen')));
+  E.run(S, 'line.serve', { order: k, lines: S.orders[k].lines.map(l => l.id) }, ctx(w1));
+  assert.equal(S.bills[b2.id].servers[w1.id].items, 1, 'served after paying still counts'); assert.equal(S.orders[k], undefined);
+  tm = E.team([b1, S.bills[b2.id]], S.orders); assert.equal(tm.find(x => x.id === w1.id).trips, 1); assert.equal(tm.find(x => x.id === w1.id).helped, 1);
+  // a bill that closes a table marks ready food served by itself: that counts for nobody
+  const c = E.run(S, 'order.send', { type: 'dine', table: 'T2', guests: 1, lines: [{ item: 'i104', qty: 1 }] }, ctx(w1)).order;
+  E.run(S, 'line.ready', { order: c, lines: S.orders[c].lines.map(l => l.id) }, ctx(as('kitchen')));
+  const b3 = E.run(S, 'bill.pay', { order: c, payments: [{ m: 'cash', amt: E.price(E.unbilled(S.orders[c]), S.meta.settings).total }] }, ctx(as('cashier'))).bill;
+  assert.deepEqual(b3.servers, {}); tm = E.team([b1, S.bills[b2.id], b3], S.orders); assert.equal(sumTrips(tm), 2);
+  // a cancelled bill takes its serving out of the counts too
+  S.bills[b1.id].cancelled = { at: t, by: 'x', reason: 'test' }; assert.equal(sumTrips(E.team([S.bills[b1.id], S.bills[b2.id], b3], S.orders)), 1);
+  assert.throws(() => E.run(S, 'line.serve', { order: 'nope', lines: ['x'] }, ctx(w1)), /already closed/);
+  function sumTrips(list) { return list.reduce((n, x) => n + x.trips, 0); }
+});
+
+test('food ready alerts only the person who took the order; Do next names whose order it is', () => {
+  const a = app(), at = { now: Date.now() - 6e4, actor: null, touch() {}, drop() {}, log() {} }, as = s => ({ ...at, actor: s });
+  const [w1, w2] = Object.values(a.S.staff).filter(s => s.role === 'waiter'), kit = a.as('kitchen');
+  const o1 = E.run(a.S, 'order.send', { type: 'dine', table: 'T3', guests: 2, lines: [{ item: 'i104', qty: 1 }] }, as(w1)).order;
+  const o2 = E.run(a.S, 'order.send', { type: 'dine', table: 'T4', guests: 2, lines: [{ item: 'i101', qty: 1 }] }, as(w2)).order;
+  for (const id of [o1, o2]) E.run(a.S, 'line.ready', { order: id, lines: a.S.orders[id].lines.map(l => l.id) }, as(kit));
+  const view = s => a.view(E.view(a.S, s));
+  view(w1); assert.deepEqual([...a.myFresh(new Set())], [o1], 'w1 is alerted for their own order only');
+  view(w2); assert.deepEqual([...a.myFresh(new Set())], [o2]);
+  assert.deepEqual([...a.myFresh(new Set(a.S.orders[o2].lines.map(l => l.id)))], [], 'already seen: no second alert');
+  view(w1); a.ACT.nextshow(); const html = a.render(a.Modal);
+  assert.equal((html.match(/class="todo ready"/g) || []).length, 2, 'Do next still lists every ready order, so anyone can serve');
+  assert.match(html, /<span class="whose me">[\s\S]*?Your order<\/span>/); assert.match(html, new RegExp(`<span class="whose ">[\\s\\S]*?${w2.name}’s order</span>`));
+  assert.ok(html.indexOf('whose me') < html.indexOf(`${w2.name}’s order`), 'your own ready food comes first');
+  // serving someone else's order shows who served it
+  E.run(a.S, 'line.serve', { order: o2, lines: a.S.orders[o2].lines.map(l => l.id) }, as(w1));
+  view(w2); a.U.key = 'o:' + o2; a.U.screen = 'order';
+  assert.match(a.render(a.Order), new RegExp(`<small class="sby">Served by ${w1.name}</small>`));
 });

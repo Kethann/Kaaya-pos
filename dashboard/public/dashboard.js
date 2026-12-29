@@ -126,7 +126,7 @@ function body() {
     </div>
     <div class="grid">
       <section class="card"><h2>Best sellers</h2>${table(['Item', 'Qty', 'Value'], r.items.slice(0, 10).map(i => [esc(i.name), count(i.qty), rs(i.amt)]))}</section>
-      <section class="card"><h2>Staff</h2>${table(['Name', 'Orders', 'Value'], r.team.map(t => [esc(t.name), count(t.orders), rs(t.amt)]))}<p class="dim" style="font-size:13px;margin-top:8px">Value is the menu price of what each person sent to the kitchen, before GST and discounts.</p></section>
+      <section class="card"><h2>Staff</h2>${table(['Name', 'Orders taken', 'Orders served', 'Value'], r.team.map(t => [esc(t.name), count(t.orders), count(t.trips || 0), rs(t.amt)]))}<p class="dim" style="font-size:13px;margin-top:8px">Orders served counts each time someone took food out, for anyone’s order. Value is the menu price of what each person sent to the kitchen, before GST and discounts.</p></section>
     </div>
     <section class="card"><h2>Bills</h2>${billList(multi)}</section>`;
 }
