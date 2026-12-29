@@ -287,6 +287,46 @@ test('downloads, imports and a full restore: checked first, never doubled', asyn
   assert.equal((await live(cash)).items.i104.name, 'Filter coffee'); assert.equal((await ask(owner, { q: 'customer', phone: '9000022222' })).customer.spent, 25200);
   assert.ok(fs.readdirSync(path.join(dir, 'backups')).some(f => f.includes('before-restore')), 'the replaced data was saved first');
 });
+test('the daily backup copy: the owner picks a Google Drive folder, every day has one file, and any file restores', async () => {
+  owner = await login('1111'); cash = await login('2222');
+  const zlib = require('node:zlib'), wait = async f => { for (let i = 0; i < 100; i++) { const v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out'); };
+  const c0 = (await live(owner)).copy; assert.equal(c0.dir, ''); assert.ok(Array.isArray(c0.spots)); assert.equal((await live(cash)).copy, undefined, 'only the owner sees it');
+  const drive = path.join(dir, '..', path.basename(dir) + '-drive'), into = path.join(drive, 'Kaaya POS backups'); fs.mkdirSync(drive, { recursive: true });
+  assert.match((await cmd(cash, 'copy.set', { dir: into })).error, /cannot do that/);
+  assert.match((await cmd(owner, 'copy.set', { dir: 'My Drive\\x' })).error, /full folder path/);
+  assert.match((await cmd(owner, 'copy.set', { dir: path.join(dir, 'x') })).error, /outside the POS data folder/);
+  assert.match((await cmd(owner, 'copy.set', { dir: path.join(drive, 'nope', 'x') })).error, /cannot be found/);
+  // older files: 40 recent days, three old months, and files that are not this POS's
+  const day = n => E.dayKey(Date.now() - n * 864e5), old = ['2021-01-01', '2021-01-15', '2021-01-28', '2021-02-03', '2021-02-27'];
+  fs.mkdirSync(into); for (let n = 1; n <= 40; n++) fs.writeFileSync(path.join(into, `kaaya-backup-${day(n)}.json.gz`), 'x');
+  for (const d of old) fs.writeFileSync(path.join(into, `kaaya-backup-${d}.json.gz`), 'x'); fs.writeFileSync(path.join(into, 'notes.txt'), 'mine'); fs.writeFileSync(path.join(into, 'kaaya-backup-2021-01-01.json'), 'mine');
+  assert.ok((await cmd(owner, 'copy.set', { dir: into })).ok);
+  const c1 = await wait(async () => { const c = (await live(owner)).copy; return c.last && !c.busy && c; });
+  assert.equal(c1.error, ''); assert.equal(c1.dir, path.resolve(into)); assert.match(c1.last.file, new RegExp(`-backup-${E.dayKey(Date.now())}\\.json\\.gz$`));
+  const files = fs.readdirSync(into), dated = files.filter(f => /-backup-\d{4}-\d\d-\d\d\.json\.gz$/.test(f));
+  for (let n = 0; n < 29; n++) assert.ok(dated.some(f => f.includes(day(n))), `day ${n} is kept`);
+  assert.ok(!dated.some(f => f.includes(day(39))) || day(39).slice(0, 7) !== day(29).slice(0, 7), 'older days go, unless they are the last of their month');
+  assert.ok(files.includes('kaaya-backup-2021-01-28.json.gz') && files.includes('kaaya-backup-2021-02-27.json.gz'), 'the last file of each month stays');
+  assert.ok(!files.includes('kaaya-backup-2021-01-01.json.gz') && !files.includes('kaaya-backup-2021-02-03.json.gz'));
+  assert.ok(files.includes('notes.txt') && files.includes('kaaya-backup-2021-01-01.json'), 'other files are never touched');
+  assert.ok(!files.some(f => f.endsWith('.new') || f === '.pos-check'));
+  assert.ok(fs.readdirSync(path.join(dir, 'backups')).includes(c1.last.file), 'the same copy is kept on this computer');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'backup-copy.json'), 'utf8')).dir, path.resolve(into), 'the folder is remembered');
+  // the file is a full backup: change something, restore the copy, and it is as it was
+  const gz = fs.readFileSync(path.join(into, c1.last.file)), text = zlib.gunzipSync(gz).toString(); assert.match(text, /^\{"app":"cafe-pos","type":"backup"/);
+  const was = (await live(cash)).items.i104.name; assert.ok((await cmd(owner, 'item.save', { id: 'i104', name: 'Changed after the copy', price: 1, cat: (await live(cash)).items.i104.cat })).ok);
+  assert.match((await cmd(owner, 'data.restore', { gz: Buffer.from('not gzip').toString('base64'), dry: true })).error, /damaged/);
+  assert.match((await cmd(cash, 'data.restore', { gz: gz.toString('base64'), dry: true })).error, /cannot do that/);
+  const dry = await cmd(owner, 'data.restore', { gz: gz.toString('base64'), dry: true }); assert.equal(dry.cafe, 'Kaaya Cafe and Restaurant'); assert.ok(dry.counts.bills > 0);
+  assert.ok((await cmd(owner, 'data.restore', { gz: gz.toString('base64') })).ok);
+  owner = await login('1111'); cash = await login('2222'); waiter = await login('3333'); waiter2 = await login('4444'); chef = await login('5555');
+  assert.equal((await live(cash)).items.i104.name, was);
+  assert.equal((await live(owner)).copy.dir, path.resolve(into), 'a restore keeps the folder setting');
+  // a missing folder (Drive signed out) is reported to the owner, and stopping keeps copies on this computer only
+  fs.rmSync(drive, { recursive: true, force: true }); assert.ok((await cmd(owner, 'copy.now', {})).ok);
+  const bad = await wait(async () => { const c = (await live(owner)).copy; return c.error && !c.busy && c; }); assert.match(bad.error, /cannot be found/);
+  assert.ok((await cmd(owner, 'copy.set', { dir: '' })).ok); const off = (await live(owner)).copy; assert.equal(off.dir, ''); assert.equal(off.error, '');
+});
 let boss6v;
 test('the owner decides what each role may do, and every device follows at once', async () => {
   const mgr = await login('6666'), it = (await live(cash)).items.i105, save = c => cmd(c, 'item.save', { id: 'i105', name: it.name, price: it.price, cat: it.cat, veg: it.veg });

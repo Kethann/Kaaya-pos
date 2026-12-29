@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaaya POS: how it works, what it costs, what comes next</title>
+<style>
+@font-face{font-family:Anek;src:url(../../frontend/fonts/anek.woff2) format('woff2');font-weight:100 800}
+:root{--ink:#241a16;--soft:#5d514b;--dim:#8a7d75;--line:#e6ddd3;--paper:#fffdf9;--wash:#f7f1ea;--brand:#5f2433;--brand2:#8a3a4c;--gold:#a8782f;--ok:#1b7f45;--okb:#e7f3ea;--warn:#8a5a12;--warnb:#fff4dc;--blue:#2a59c8;--blueb:#e8eefb}
+*{box-sizing:border-box}
+html{background:#ece6df}
+body{margin:0 auto;max-width:210mm;background:var(--paper);color:var(--ink);font:400 10.2pt/1.5 Anek,"Segoe UI",system-ui,sans-serif}
+.page{padding:0;break-after:page;position:relative}
+.page:last-child{break-after:auto}
+h1,h2,h3{font-weight:700;line-height:1.15;margin:0}
+h2{font-size:19pt;color:var(--brand);margin:0 0 3mm;letter-spacing:-.2px}
+h2 .n{color:var(--gold);font-weight:600;margin-right:3mm}
+h3{font-size:12pt;margin:6mm 0 2mm}
+p{margin:0 0 3mm}
+.lead{font-size:11.2pt;color:var(--soft);margin-bottom:4mm}
+.small{font-size:9.2pt;color:var(--soft)}
+b,strong{font-weight:650}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:8.9pt;background:var(--wash);padding:.3mm 1.2mm;border-radius:1mm;color:#4a2a31;white-space:nowrap}
+table{width:100%;border-collapse:collapse;margin:2mm 0 4mm;font-size:9.2pt;break-inside:auto}
+th{text-align:left;font-weight:650;color:var(--brand);border-bottom:1.4pt solid var(--brand);padding:1.6mm 2mm}
+td{border-bottom:.6pt solid var(--line);padding:1.4mm 2mm;vertical-align:top}
+tr{break-inside:avoid}
+td:first-child{font-weight:600}
+.num{text-align:right;white-space:nowrap}
+.rule{height:1.4pt;background:linear-gradient(90deg,var(--brand),var(--gold));margin:0 0 6mm;width:28mm}
+figure{margin:2mm 0 4mm;break-inside:avoid}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:9pt;color:var(--dim);margin-top:2mm}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+.card{border:.8pt solid var(--line);border-radius:3mm;padding:4mm 4.5mm;background:#fff;break-inside:avoid}
+.card h3{margin-top:0;font-size:11pt;color:var(--brand)}
+.card p:last-child{margin:0}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:4mm 0 6mm}
+.facts div{background:var(--wash);border-radius:2.5mm;padding:3mm 3.5mm}
+.facts b{display:block;font-size:15pt;color:var(--brand);line-height:1.1}
+.facts span{font-size:8.8pt;color:var(--soft)}
+.note{background:var(--warnb);color:var(--warn);border-radius:2.5mm;padding:3mm 4mm;font-size:9.6pt;margin:3mm 0 5mm;break-inside:avoid}
+.good{background:var(--okb);color:#1e5a33}
+ol.steps{padding-left:5mm;margin:0 0 4mm}
+ol.steps li{margin-bottom:1.6mm;padding-left:1mm}
+ul{padding-left:5mm;margin:0 0 4mm}
+li{margin-bottom:1.2mm}
+.tag{display:inline-block;font-size:8pt;font-weight:650;padding:.4mm 2mm;border-radius:5mm;background:var(--wash);color:var(--soft);white-space:nowrap}
+.tag.free{background:var(--okb);color:var(--ok)}
+.tag.paid{background:var(--warnb);color:var(--warn)}
+/* cover */
+.cover{min-height:297mm;display:flex;flex-direction:column;padding:26mm 22mm 20mm;background:linear-gradient(180deg,#fffdf9 0%,#f7efe6 100%)}
+.cover img{width:34mm;height:34mm}
+.cover .kicker{margin-top:30mm;font-size:10pt;letter-spacing:2.4px;text-transform:uppercase;color:var(--gold);font-weight:650}
+.cover h1{font-size:34pt;color:var(--brand);margin:3mm 0 5mm;letter-spacing:-.6px}
+.cover .sub{font-size:13.5pt;color:var(--soft);max-width:140mm}
+.cover .meta{margin-top:auto;display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:4mm 14mm;font-size:9.6pt;color:var(--soft);border-top:.8pt solid var(--line);padding-top:6mm}
+.cover .meta b{display:block;color:var(--ink);font-size:10.6pt}
+.toc{columns:2;column-gap:10mm;margin-top:4mm;padding:0;list-style:none}
+.toc li{display:flex;gap:3mm;padding:2mm 0;border-bottom:.6pt solid var(--line);break-inside:avoid}
+.toc li span{color:var(--gold);font-weight:650;width:7mm}
+h2,h3{break-after:avoid}
+@media screen{body{margin:8mm auto;box-shadow:0 2px 20px #0002}.page{padding:18mm 18mm 16mm;border-bottom:1px dashed #d9cfc4}}
+@media print{html,body{background:#fff}.card{background:#fff}}
+@page{size:A4;margin:16mm 17mm 15mm}
+@page:first{margin:0}
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="page cover">
+  <img src="../../frontend/img/kaaya-mark.png" alt="Kaaya">
+  <div class="kicker">Kaaya Cafe and Restaurant</div>
+  <h1>The Kaaya POS</h1>
+  <p class="sub">How the system is built, how a day at the cafe runs through it, what each part costs, how the data is kept safe, and what can be added next.</p>
+  <div class="meta">
+    <div><b>Version</b>December 2026</div>
+    <div><b>Status</b>Testing with the team and client</div>
+    <div><b>Prepared by</b>Kethan</div>
+  </div>
+</section>
+
+<!-- ============ CONTENTS + SUMMARY ============ -->
+<section class="page">
+  <h2>In short</h2>
+  <div class="rule"></div>
+  <p class="lead">One computer at the billing counter runs the whole POS. Waiter tablets, the kitchen screen and the owner's phone open it like a website. Inside the cafe everything works over the shop Wi-Fi, so billing never stops when the internet does.</p>
+  <div class="facts">
+    <div><b>1</b><span>computer runs everything: the counter PC</span></div>
+    <div><b>₹0</b><span>monthly software cost, within free limits</span></div>
+    <div><b>5</b><span>roles: owner, manager, counter, waiter, kitchen</span></div>
+    <div><b>Daily</b><span>full backup, copied to Google Drive</span></div>
+  </div>
+  <div class="cols">
+    <div class="card"><h3>What it does</h3><p>Table and takeaway orders, kitchen tickets by station, serving, GST bills with UPI QR, WhatsApp or SMS bills, guest points, cash drawer, staff roles and PINs, reports, monthly reports, CSV import and export, and an always up-to-date menu for the website.</p></div>
+    <div class="card"><h3>What makes it safe</h3><p>Every action is checked on the counter computer, not on the tablet. Each action is saved before anyone sees it. A full backup is written every day and copied to Google Drive, and any day's file brings everything back as it was on that date.</p></div>
+  </div>
+
+  <h3 style="margin-top:9mm">Contents</h3>
+  <ol class="toc">
+    <li><span>1</span>How it fits together</li>
+    <li><span>2</span>What happens when someone taps</li>
+    <li><span>3</span>A day at the cafe, stage by stage</li>
+    <li><span>4</span>Who can do what</li>
+    <li><span>5</span>Data, backups and recovery</li>
+    <li><span>6</span>Opening it from anywhere</li>
+    <li><span>7</span>Tools used</li>
+    <li><span>8</span>Costs</li>
+    <li><span>9</span>Limits, and how each is handled</li>
+    <li><span>10</span>The road ahead</li>
+    <li><span>11</span>For developers</li>
+  </ol>
+</section>
+
+<!-- ============ 1 ARCHITECTURE ============ -->
+<section class="page">
+  <h2><span class="n">1</span>How it fits together</h2>
+  <div class="rule"></div>
+  <p class="lead">Everything in the cafe talks to one place: the counter computer. The internet is used only for three extras: the owner's remote view, the website menu and the backup copy.</p>
+  <figure>
+    <svg viewBox="0 0 680 400" font-family="Anek, Segoe UI, sans-serif" font-size="12.5">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a7d75"/></marker></defs>
+      <!-- zones -->
+      <rect x="6" y="20" width="420" height="372" rx="14" fill="#f7f1ea"/>
+      <text x="22" y="44" font-weight="700" fill="#5f2433" font-size="13">IN THE CAFE · shop Wi-Fi, no internet needed</text>
+      <rect x="446" y="20" width="228" height="372" rx="14" fill="#e8eefb"/>
+      <text x="462" y="44" font-weight="700" fill="#2a59c8" font-size="13">ON THE INTERNET</text>
+      <!-- devices -->
+      <g font-weight="650">
+        <rect x="24" y="66" width="128" height="58" rx="9" fill="#fff" stroke="#d8cbbd"/><text x="88" y="91" text-anchor="middle">Waiter tablets</text><text x="88" y="109" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">orders, serving</text>
+        <rect x="24" y="140" width="128" height="58" rx="9" fill="#fff" stroke="#d8cbbd"/><text x="88" y="165" text-anchor="middle">Kitchen screen</text><text x="88" y="183" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">tickets by station</text>
+        <rect x="24" y="214" width="128" height="58" rx="9" fill="#fff" stroke="#d8cbbd"/><text x="88" y="239" text-anchor="middle">Counter screen</text><text x="88" y="257" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">billing, drawer</text>
+        <rect x="24" y="288" width="128" height="58" rx="9" fill="#fff" stroke="#d8cbbd"/><text x="88" y="313" text-anchor="middle">Bill printer</text><text x="88" y="331" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">80 mm thermal</text>
+      </g>
+      <!-- server -->
+      <rect x="200" y="96" width="206" height="226" rx="12" fill="#5f2433"/>
+      <text x="303" y="124" text-anchor="middle" fill="#fff" font-weight="700" font-size="14">Counter computer</text>
+      <text x="303" y="142" text-anchor="middle" fill="#e8c9cf" font-size="11.5">CafePOS.exe</text>
+      <g font-size="11.5"><rect x="216" y="156" width="174" height="44" rx="7" fill="#fff"/><text x="303" y="175" text-anchor="middle" font-weight="650">POS server</text><text x="303" y="191" text-anchor="middle" fill="#8a7d75" font-size="10.5">checks every action, sends updates</text>
+      <rect x="216" y="208" width="174" height="44" rx="7" fill="#fff"/><text x="303" y="227" text-anchor="middle" font-weight="650">Database</text><text x="303" y="243" text-anchor="middle" fill="#8a7d75" font-size="10.5">data/pos.db</text>
+      <rect x="216" y="260" width="174" height="44" rx="7" fill="#fff"/><text x="303" y="279" text-anchor="middle" font-weight="650">Backups</text><text x="303" y="295" text-anchor="middle" fill="#8a7d75" font-size="10.5">data/backups, every day</text></g>
+      <!-- device arrows -->
+      <g stroke="#8a7d75" stroke-width="1.6" fill="none"><path d="M152 95 L198 150" marker-end="url(#a)" marker-start="url(#a)"/><path d="M152 169 L198 185" marker-end="url(#a)" marker-start="url(#a)"/><path d="M152 243 L198 228" marker-end="url(#a)" marker-start="url(#a)"/><path d="M152 317 L198 290" marker-start="url(#a)"/></g>
+      <!-- internet -->
+      <g font-weight="650">
+        <rect x="462" y="66" width="196" height="76" rx="9" fill="#fff" stroke="#c9d6f3"/><text x="560" y="90" text-anchor="middle">Google Drive</text><text x="560" y="108" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">a full backup file a day,</text><text x="560" y="124" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">kept off the cafe computer</text>
+        <rect x="462" y="160" width="196" height="76" rx="9" fill="#fff" stroke="#c9d6f3"/><text x="560" y="184" text-anchor="middle">kaaya-pos.pages.dev</text><text x="560" y="202" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">the owner from anywhere,</text><text x="560" y="218" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">through a Cloudflare Tunnel</text>
+        <rect x="462" y="254" width="196" height="76" rx="9" fill="#fff" stroke="#c9d6f3"/><text x="560" y="278" text-anchor="middle">Cafe website</text><text x="560" y="296" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">gets the menu after</text><text x="560" y="312" text-anchor="middle" font-weight="400" fill="#8a7d75" font-size="11">every change</text>
+      </g>
+      <g stroke="#2a59c8" stroke-width="1.6" fill="none" stroke-dasharray="5 4"><path d="M406 150 C430 120 440 104 460 104" marker-end="url(#a)"/><path d="M406 198 L460 198" marker-end="url(#a)" marker-start="url(#a)"/><path d="M406 250 C430 280 440 292 460 292" marker-end="url(#a)"/></g>
+      <text x="340" y="372" text-anchor="middle" fill="#8a7d75" font-size="11">Solid lines: shop Wi-Fi. Dashed lines: internet, used only when it is available.</text>
+    </svg>
+    <figcaption>Figure 1. If the internet is down, everything in the cafe area keeps working. The three blue extras catch up by themselves when it returns.</figcaption>
+  </figure>
+
+  <h3>The parts</h3>
+  <table>
+    <tr><th style="width:24%">Part</th><th style="width:30%">Where it runs</th><th>What it does</th></tr>
+    <tr><td>Screens</td><td>Any browser: tablets, phones, the counter PC</td><td>Every screen staff see. Plain HTML, CSS and JavaScript, no app store needed. Folder <code>frontend/</code></td></tr>
+    <tr><td>Rules engine</td><td>Counter PC and every screen</td><td>All rules in one file: prices, GST, bill numbers, order states, who may do what. The same file runs on the server and on screens, so they always agree. <code>frontend/js/engine.js</code></td></tr>
+    <tr><td>POS server</td><td>Counter PC, inside CafePOS.exe</td><td>Checks and saves every action, sends live updates to all screens, makes backups, sends the menu to the website. <code>backend/server.js</code></td></tr>
+    <tr><td>Database</td><td>Counter PC</td><td>One SQLite file, <code>data/pos.db</code>. Every saved action is written to disk before the screen is told it worked.</td></tr>
+    <tr><td>Website link</td><td>Cloudflare Pages</td><td>kaaya-pos.pages.dev: opens the POS from anywhere, or a "Back soon" page when the counter PC is off. <code>site/</code></td></tr>
+    <tr><td>Cloud test version</td><td>Cloudflare Workers</td><td>A copy of the POS with sample data, for demos while the laptop is off. Used now, during testing. <code>cloud-test/</code></td></tr>
+  </table>
+</section>
+
+<!-- ============ 2 TAP FLOW ============ -->
+<section class="page">
+  <h2><span class="n">2</span>What happens when someone taps</h2>
+  <div class="rule"></div>
+  <p class="lead">Every action, from sending an order to paying a bill, follows the same short path. This is why two tablets can never disagree, and why nothing is lost if the power goes.</p>
+  <figure>
+    <svg viewBox="0 0 680 250" font-family="Anek, Segoe UI, sans-serif" font-size="12">
+      <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f2433"/></marker></defs>
+      <g font-weight="650">
+        <rect x="4" y="30" width="118" height="92" rx="10" fill="#f7f1ea"/><text x="63" y="56" text-anchor="middle" fill="#a8782f" font-size="11">STEP 1</text><text x="63" y="78" text-anchor="middle">A tap</text><text x="63" y="98" text-anchor="middle" font-weight="400" fill="#5d514b" font-size="11">on a tablet</text>
+        <rect x="144" y="30" width="118" height="92" rx="10" fill="#f7f1ea"/><text x="203" y="56" text-anchor="middle" fill="#a8782f" font-size="11">STEP 2</text><text x="203" y="78" text-anchor="middle">Sent</text><text x="203" y="98" text-anchor="middle" font-weight="400" fill="#5d514b" font-size="11">to the counter PC</text>
+        <rect x="284" y="30" width="118" height="92" rx="10" fill="#5f2433"/><text x="343" y="56" text-anchor="middle" fill="#e8c9cf" font-size="11">STEP 3</text><text x="343" y="78" text-anchor="middle" fill="#fff">Checked</text><text x="343" y="98" text-anchor="middle" font-weight="400" fill="#f3dfe3" font-size="11">rules and role</text>
+        <rect x="424" y="30" width="118" height="92" rx="10" fill="#f7f1ea"/><text x="483" y="56" text-anchor="middle" fill="#a8782f" font-size="11">STEP 4</text><text x="483" y="78" text-anchor="middle">Saved</text><text x="483" y="98" text-anchor="middle" font-weight="400" fill="#5d514b" font-size="11">all of it, or nothing</text>
+        <rect x="564" y="30" width="112" height="92" rx="10" fill="#e7f3ea"/><text x="620" y="56" text-anchor="middle" fill="#1b7f45" font-size="11">STEP 5</text><text x="620" y="78" text-anchor="middle">Every screen</text><text x="620" y="98" text-anchor="middle" font-weight="400" fill="#5d514b" font-size="11">updates at once</text>
+      </g>
+      <g stroke="#5f2433" stroke-width="1.8"><path d="M122 76h20" marker-end="url(#b)"/><path d="M262 76h20" marker-end="url(#b)"/><path d="M402 76h20" marker-end="url(#b)"/><path d="M542 76h20" marker-end="url(#b)"/></g>
+      <g font-family="Consolas, monospace" font-size="10.5" fill="#5f2433" text-anchor="middle">
+        <text x="63" y="146">run()</text><text x="203" y="146">POST /api/cmd</text><text x="343" y="146">E.run()</text><text x="483" y="146">SQLite transaction</text><text x="620" y="146">tell() → /api/live</text>
+      </g>
+      <g font-size="10.5" fill="#8a7d75" text-anchor="middle">
+        <text x="63" y="164">frontend/js/app.js</text><text x="203" y="164">host-server.js</text><text x="343" y="164">engine.js</text><text x="483" y="164">backend/server.js</text><text x="620" y="164">backend/server.js</text>
+      </g>
+      <rect x="4" y="190" width="672" height="50" rx="9" fill="#fff4dc"/>
+      <text x="20" y="211" fill="#8a5a12" font-weight="650">If it is refused</text>
+      <text x="20" y="229" fill="#8a5a12" font-size="11.5">for example a discount that needs a manager, the screen shows why, and nothing is saved. A tap sent twice (weak Wi-Fi) is saved once.</text>
+    </svg>
+    <figcaption>Figure 2. The code names under each step are the functions that do it, so a developer can follow the same path in the code.</figcaption>
+  </figure>
+  <h3>Why it is built this way</h3>
+  <ul>
+    <li><b>One source of truth.</b> Tablets never decide prices or GST on their own; the counter PC does, using the same rules file.</li>
+    <li><b>Nothing half-saved.</b> Each action is one database transaction. If the plug is pulled, it is either fully saved or not saved at all. An automatic test pulls the plug to prove this.</li>
+    <li><b>Live everywhere.</b> Screens keep an open line to the counter PC (<code>/api/live</code>). When a link holds that line back, the screen asks every 2.5 seconds instead (<code>/api/state</code>). A tablet that slept reconnects within 40 seconds.</li>
+    <li><b>Each person sees only their part.</b> The kitchen gets tickets without prices; waiters do not see reports; only the owner sees backups and the full history.</li>
+  </ul>
+</section>
+
+<!-- ============ 3 DAY FLOW ============ -->
+<section class="page">
+  <h2><span class="n">3</span>A day at the cafe, stage by stage</h2>
+  <div class="rule"></div>
+  <figure>
+    <svg viewBox="0 0 680 120" font-family="Anek, Segoe UI, sans-serif" font-size="12">
+      <g font-weight="650" text-anchor="middle">
+        <path d="M4 20h100l14 30-14 30H4z" fill="#5f2433"/><text x="58" y="47" fill="#fff">Order</text><text x="58" y="64" fill="#f3dfe3" font-weight="400" font-size="10.5">waiter</text>
+        <path d="M116 20h100l14 30-14 30H116l14-30z" fill="#7a3343"/><text x="173" y="47" fill="#fff">Cook</text><text x="173" y="64" fill="#f3dfe3" font-weight="400" font-size="10.5">kitchen</text>
+        <path d="M228 20h100l14 30-14 30H228l14-30z" fill="#a8782f"/><text x="285" y="47" fill="#fff">Serve</text><text x="285" y="64" fill="#fff4dc" font-weight="400" font-size="10.5">any waiter</text>
+        <path d="M340 20h100l14 30-14 30H340l14-30z" fill="#1b7f45"/><text x="397" y="47" fill="#fff">Bill &amp; pay</text><text x="397" y="64" fill="#e7f3ea" font-weight="400" font-size="10.5">counter</text>
+        <path d="M452 20h100l14 30-14 30H452l14-30z" fill="#2a59c8"/><text x="509" y="47" fill="#fff">Close shift</text><text x="509" y="64" fill="#e8eefb" font-weight="400" font-size="10.5">counter</text>
+        <path d="M564 20h112v60H564l14-30z" fill="#3d4652"/><text x="624" y="47" fill="#fff">Reports</text><text x="624" y="64" fill="#e6e9ee" font-weight="400" font-size="10.5">owner</text>
+      </g>
+      <text x="340" y="108" text-anchor="middle" fill="#8a7d75" font-size="11">Backups run by themselves in the background: every hour when something changed, and at each shift close.</text>
+    </svg>
+  </figure>
+  <table>
+    <tr><th style="width:15%">Stage</th><th style="width:15%">Who</th><th style="width:20%">Screen</th><th style="width:21%">Function used</th><th>What happens</th></tr>
+    <tr><td>Sign in</td><td>Everyone</td><td>PIN screen</td><td><code>/api/login</code>, <code>whoHas()</code></td><td>The 4-digit PIN is checked against a scrambled copy (scrypt). The person stays signed in for the day; wrong PINs are slowed down.</td></tr>
+    <tr><td>Open the day</td><td>Counter, manager</td><td>Drawer</td><td><code>shift.open</code></td><td>Starting cash is counted in. With the drawer switched off, a shift opens by itself at the first bill.</td></tr>
+    <tr><td>Take the order</td><td>Waiter, counter</td><td>Tables, then the table</td><td><code>order.send</code>, <code>order.guests</code>, <code>order.move</code></td><td>Items go to the right kitchen station (Kitchen, Tandoor, Bar) with a KOT number. Guests count, moving and joining tables.</td></tr>
+    <tr><td>Cook</td><td>Kitchen</td><td>Kitchen screen</td><td><code>line.accept</code>, <code>line.ready</code>, <code>line.reject</code>, <code>line.back</code></td><td>Oldest ticket first; tickets turn gold, then red when late. "Ready" alerts only the waiter who took the order.</td></tr>
+    <tr><td>Serve</td><td>Any waiter</td><td>Do next list, order</td><td><code>line.serve</code></td><td>Anyone may carry the food; the POS records who served, for the team numbers.</td></tr>
+    <tr><td>Bill and pay</td><td>Counter</td><td>Bill</td><td><code>bill.pay</code>, <code>price()</code>, <code>bill.send</code></td><td>GST worked out after discount, bill number in order, UPI QR with the amount, split payments, guest points, WhatsApp or SMS bill.</td></tr>
+    <tr><td>Fix a mistake</td><td>Floor staff; manager approves</td><td>Order, bill</td><td><code>line.void</code>, <code>bill.cancel</code></td><td>An item can be cancelled with a reason; once the kitchen has accepted it, a manager PIN is needed. Large discounts need one too. Only a manager or the owner cancels a paid bill, which keeps its number and reason.</td></tr>
+    <tr><td>Sold out, menu</td><td>Counter, manager, owner</td><td>Menu, Master menu</td><td><code>item.stock</code>, <code>item.save</code>, <code>cat.save</code></td><td>Every screen updates at once; the website receives the new menu (<code>sendMenu()</code>).</td></tr>
+    <tr><td>Close the shift</td><td>Counter, manager</td><td>Drawer</td><td><code>shift.close</code></td><td>Cash counted against what is expected. Starts a database copy and the daily backup file.</td></tr>
+    <tr><td>Reports</td><td>Owner, manager</td><td>Manage</td><td><code>/api/ask</code>: <code>report</code>, <code>month</code>, <code>export</code></td><td>Dashboard, analytics, the team's orders taken and served, monthly report, CSV files.</td></tr>
+    <tr><td>Backup</td><td>Automatic</td><td>Backup &amp; import</td><td><code>backup()</code>, <code>copyNow()</code></td><td>A database copy at each start and shift close; a full backup file every hour when something changed, copied to Google Drive.</td></tr>
+    <tr><td>Restore</td><td>Owner</td><td>Backup &amp; import</td><td><code>data.restore</code></td><td>Shows what is in the file first, saves the current data, then brings everything back as it was on that date.</td></tr>
+  </table>
+  <p class="small">An order moves through these states: <b>draft</b> (on the tablet) → <b>sent</b> → <b>cooking</b> → <b>ready</b> → <b>served</b> → <b>billed</b>. A rejected or voided item is kept in the history with who did it.</p>
+</section>
+
+<!-- ============ 4 ROLES ============ -->
+<section class="page">
+  <h2><span class="n">4</span>Who can do what</h2>
+  <div class="rule"></div>
+  <p class="lead">Each person has a role and their own 4-digit PIN. The owner can widen or narrow each role in Manage, Users &amp; access, and every device follows at once.</p>
+  <table>
+    <tr><th style="width:16%">Role</th><th style="width:26%">Usually</th><th>Can</th></tr>
+    <tr><td>Owner</td><td>The cafe owner</td><td>Everything: all reports and history, staff and PINs, settings, roles, backups, restore, the website link.</td></tr>
+    <tr><td>Manager</td><td>Floor or shift manager</td><td>Approve discounts and cancellations, cancel paid bills, menu, tables and floor plan, guests, kitchen actions, reports for the last 7 days.</td></tr>
+    <tr><td>Counter</td><td>Cashier</td><td>Orders, bills and payments, the cash drawer, sold out and menu changes, today's bills, looking up guests.</td></tr>
+    <tr><td>Waiter</td><td>Floor staff on a tablet</td><td>Orders for tables and takeaway, guests count, moving tables, serving, their own numbers.</td></tr>
+    <tr><td>Kitchen</td><td>Kitchen screen</td><td>Accept, reject, mark ready, undo. No prices, no bills.</td></tr>
+  </table>
+  <div class="note">Sample PINs (1111 for the owner, and so on) are only for testing. They do not work from the internet, and the POS warns the owner until every one is changed.</div>
+
+  <h3>Numbers the owner sees</h3>
+  <div class="cols">
+    <div class="card"><h3>Sales</h3><p>Sales today, open tables, unbilled orders, payment mix (cash, UPI, card), GST, discounts, best sellers, when guests come (weekday by hour), the month day by day.</p></div>
+    <div class="card"><h3>Team</h3><p>For each person: orders taken, orders served (including other waiters' food they carried), items and sales. The history shows every action with name and time.</p></div>
+  </div>
+</section>
+
+<!-- ============ 5 BACKUP ============ -->
+<section class="page">
+  <h2><span class="n">5</span>Data, backups and recovery</h2>
+  <div class="rule"></div>
+  <p class="lead">All of the cafe's data lives in one file on the counter computer. Two kinds of copies protect it, and one of them leaves the building every day.</p>
+  <figure>
+    <svg viewBox="0 0 680 230" font-family="Anek, Segoe UI, sans-serif" font-size="12">
+      <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5f2433"/></marker></defs>
+      <rect x="4" y="60" width="140" height="80" rx="10" fill="#5f2433"/><text x="74" y="94" text-anchor="middle" fill="#fff" font-weight="700">The database</text><text x="74" y="113" text-anchor="middle" fill="#e8c9cf" font-size="11">data/pos.db</text>
+      <rect x="196" y="12" width="196" height="76" rx="10" fill="#f7f1ea"/><text x="294" y="38" text-anchor="middle" font-weight="650">Daily backup file</text><text x="294" y="56" text-anchor="middle" fill="#5d514b" font-size="11">…-backup-2026-12-29.json.gz</text><text x="294" y="73" text-anchor="middle" fill="#8a7d75" font-size="10.5">hourly if changed + each shift close</text>
+      <rect x="196" y="112" width="196" height="76" rx="10" fill="#f7f1ea"/><text x="294" y="138" text-anchor="middle" font-weight="650">Database copy</text><text x="294" y="156" text-anchor="middle" fill="#5d514b" font-size="11">pos-2026-12-29.db</text><text x="294" y="173" text-anchor="middle" fill="#8a7d75" font-size="10.5">each start + each shift close</text>
+      <rect x="446" y="12" width="230" height="76" rx="10" fill="#e8eefb"/><text x="561" y="38" text-anchor="middle" font-weight="650">Google Drive folder</text><text x="561" y="56" text-anchor="middle" fill="#5d514b" font-size="11">synced by Google Drive for desktop</text><text x="561" y="73" text-anchor="middle" fill="#8a7d75" font-size="10.5">safe if the computer is lost</text>
+      <rect x="446" y="112" width="230" height="76" rx="10" fill="#fff" stroke="#e6ddd3"/><text x="561" y="138" text-anchor="middle" font-weight="650">data/backups</text><text x="561" y="156" text-anchor="middle" fill="#5d514b" font-size="11">on the counter computer</text><text x="561" y="173" text-anchor="middle" fill="#8a7d75" font-size="10.5">quick undo of a mistake</text>
+      <g stroke="#5f2433" stroke-width="1.7" fill="none"><path d="M144 88 C170 70 176 52 194 50" marker-end="url(#c)"/><path d="M144 112 C170 130 176 148 194 150" marker-end="url(#c)"/><path d="M392 50h52" marker-end="url(#c)"/><path d="M392 62 C420 90 420 130 444 140" marker-end="url(#c)"/><path d="M392 150h52" marker-end="url(#c)"/></g>
+      <text x="340" y="218" text-anchor="middle" fill="#8a7d75" font-size="11">Kept: the last 30 days, then the last file of each month for 3 years. Other files in the folder are never touched.</text>
+    </svg>
+  </figure>
+
+  <div class="cols">
+    <div class="card"><h3>Set it up once (5 minutes)</h3>
+      <ol class="steps">
+        <li>On the counter computer, install <b>Google Drive for desktop</b> and sign in with the cafe's Google account.</li>
+        <li>In the POS, sign in as the owner. Open <b>Manage, Backup &amp; import</b>.</li>
+        <li>Under <b>Daily backup to Google Drive</b> press <b>Set up</b>, tap the Google Drive folder the POS found, and save.</li>
+        <li>The first copy is made at once. The box turns green and shows the file and its size.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>If the data is ever lost</h3>
+      <ol class="steps">
+        <li>Put the cafe-pos folder on any Windows computer and start <b>CafePOS.exe</b>.</li>
+        <li>Sign in as the owner (on a fresh start, with the sample owner PIN).</li>
+        <li>Open <b>Manage, Backup &amp; import, Restore a backup</b>, and choose the file of the date you want from Google Drive.</li>
+        <li>Check the summary (menu items, guests, bills, staff) and press <b>Replace all data</b>. Everyone signs in again with their own PINs.</li>
+      </ol>
+    </div>
+  </div>
+  <h3>What one backup file holds</h3>
+  <p>Everything: the menu with photos, categories, tables and floor plan, staff with their PINs (scrambled), guests and their points, every bill, shifts and cash counts, settings, and the full history of who did what. Restoring a file brings the whole POS back exactly as it was at that copy. It never mixes two dates.</p>
+  <div class="note good">The owner is warned on the Dashboard if a copy fails (for example Google Drive signed out) or if the last copy is more than two days old. A failed copy is tried again every hour.</div>
+  <p class="small">Size: about 1.5 KB per bill with its history, and the file is squeezed to about 13 % of that. At 200 bills a day that is roughly 15 MB of backup per year of data, well within Google Drive's free 15 GB.</p>
+</section>
+
+<!-- ============ 6 REMOTE ============ -->
+<section class="page">
+  <h2><span class="n">6</span>Opening it from anywhere</h2>
+  <div class="rule"></div>
+  <p class="lead">Inside the cafe, staff use the shop Wi-Fi. From outside, the owner opens one address, kaaya-pos.pages.dev, and signs in with their PIN.</p>
+  <figure>
+    <svg viewBox="0 0 680 190" font-family="Anek, Segoe UI, sans-serif" font-size="12">
+      <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2a59c8"/></marker></defs>
+      <g font-weight="650" text-anchor="middle">
+        <rect x="4" y="30" width="130" height="70" rx="10" fill="#f7f1ea"/><text x="69" y="60">Owner's phone</text><text x="69" y="78" font-weight="400" fill="#8a7d75" font-size="11">anywhere</text>
+        <rect x="184" y="30" width="150" height="70" rx="10" fill="#e8eefb"/><text x="259" y="60">kaaya-pos.pages.dev</text><text x="259" y="78" font-weight="400" fill="#8a7d75" font-size="11">Cloudflare Pages</text>
+        <rect x="384" y="30" width="130" height="70" rx="10" fill="#e8eefb"/><text x="449" y="60">Cloudflare Tunnel</text><text x="449" y="78" font-weight="400" fill="#8a7d75" font-size="11">no open ports</text>
+        <rect x="564" y="30" width="112" height="70" rx="10" fill="#5f2433"/><text x="620" y="60" fill="#fff">Counter PC</text><text x="620" y="78" font-weight="400" fill="#e8c9cf" font-size="11">the real data</text>
+        <rect x="184" y="124" width="150" height="54" rx="10" fill="#fff4dc"/><text x="259" y="147" fill="#8a5a12">"Back soon" page</text><text x="259" y="164" font-weight="400" fill="#8a5a12" font-size="10.5">when the counter PC is off</text>
+        <rect x="384" y="124" width="292" height="54" rx="10" fill="#fff" stroke="#c9d6f3"/><text x="530" y="147">Cloud test version (now, for demos)</text><text x="530" y="164" font-weight="400" fill="#8a7d75" font-size="10.5">same screens, sample data, works with the laptop off</text>
+      </g>
+      <g stroke="#2a59c8" stroke-width="1.7" fill="none"><path d="M134 65h48" marker-end="url(#d)" marker-start="url(#d)"/><path d="M334 65h48" marker-end="url(#d)" marker-start="url(#d)"/><path d="M514 65h48" marker-end="url(#d)" marker-start="url(#d)"/><path d="M259 100v22" marker-end="url(#d)" stroke-dasharray="4 3"/><path d="M300 100 C330 118 360 140 382 148" marker-end="url(#d)" stroke-dasharray="4 3"/></g>
+    </svg>
+    <figcaption>Figure 3. Today the address points at the cloud test version. At go-live it points at the counter PC instead: one setting (POS_ORIGIN), no code change.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Secure:</b> the counter PC opens no port to the internet. The tunnel is an outgoing link, and the site proves itself to the POS with a secret key.</li>
+    <li><b>Sample PINs are blocked from outside,</b> and wrong PINs lock out only that visitor, not the whole cafe.</li>
+    <li><b>The website menu:</b> after every menu change the POS sends the full menu to the cafe website, signed with a secret key, and tries again until it arrives. The website never reaches into the cafe.</li>
+  </ul>
+</section>
+
+<!-- ============ 7 TOOLS ============ -->
+<section class="page">
+  <h2><span class="n">7</span>Tools used</h2>
+  <div class="rule"></div>
+  <p class="lead">The POS uses as few outside tools as possible. There are no packages to install and no frameworks to keep updated: fewer parts means fewer things that can break.</p>
+  <table>
+    <tr><th style="width:26%">Tool</th><th style="width:44%">Used for</th><th style="width:16%">Licence</th><th class="num">Cost</th></tr>
+    <tr><td>Node.js 22</td><td>Runs the POS server. Built into CafePOS.exe, so nothing is installed on the counter PC.</td><td>Open source</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>SQLite</td><td>The database (comes with Node.js).</td><td>Public domain</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>HTML, CSS, JavaScript</td><td>Every screen, with no framework.</td><td>Open standards</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>Anek Latin font</td><td>Lettering on every screen and bill.</td><td>SIL Open Font</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>Cloudflare Pages</td><td>kaaya-pos.pages.dev, the address for everyone.</td><td>Service</td><td class="num"><span class="tag free">Free plan</span></td></tr>
+    <tr><td>Cloudflare Tunnel</td><td>A safe link from the internet to the counter PC.</td><td>Service</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>Cloudflare Workers</td><td>The cloud test version (with Durable Objects for its data).</td><td>Service</td><td class="num"><span class="tag free">Free plan</span></td></tr>
+    <tr><td>Wrangler</td><td>Publishes the site and the cloud test version.</td><td>Open source</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>Google Drive for desktop</td><td>Takes the daily backup file off the counter PC.</td><td>Service</td><td class="num"><span class="tag free">15 GB free</span></td></tr>
+    <tr><td>Git and GitHub</td><td>Every change to the code, kept with its history.</td><td>Service</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>Chrome, Safari</td><td>Open the POS on tablets, phones and PCs.</td><td>Browser</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>node --test</td><td>53 automatic checks run before every release.</td><td>Built in</td><td class="num"><span class="tag free">Free</span></td></tr>
+    <tr><td>VS Code</td><td>Editing the code.</td><td>Free editor</td><td class="num"><span class="tag free">Free</span></td></tr>
+  </table>
+  <p class="small">Ideas were studied from 18 open-source restaurant POS projects, but no code was copied, so the POS carries no licence that would force its code to be shared (details in <code>docs/RESEARCH.md</code>).</p>
+</section>
+
+<!-- ============ 8 COSTS ============ -->
+<section class="page">
+  <h2><span class="n">8</span>Costs</h2>
+  <div class="rule"></div>
+  <p class="lead">The software costs nothing to run. The money goes on the cafe's own hardware, once.</p>
+  <h3>Every month</h3>
+  <table>
+    <tr><th style="width:34%">Item</th><th>Why it stays free</th><th class="num" style="width:16%">Cost</th></tr>
+    <tr><td>POS software</td><td>Owned by the cafe. No licence, no subscription, no fee per bill.</td><td class="num">₹0</td></tr>
+    <tr><td>Cloudflare (site and tunnel)</td><td>The free plan allows 100,000 requests a day. Staff in the cafe use the shop Wi-Fi, which never counts.</td><td class="num">₹0</td></tr>
+    <tr><td>Google Drive</td><td>About 15 MB of backup per year of data. The free 15 GB lasts many years.</td><td class="num">₹0</td></tr>
+    <tr><td>Domain for the website</td><td>Already bought; renewed once a year at the registrar's price.</td><td class="num">Yearly</td></tr>
+    <tr><td>Internet and electricity</td><td>The cafe's existing broadband; the counter PC is on during opening hours.</td><td class="num">Existing</td></tr>
+  </table>
+  <h3>At 200 bills (about 1,000 orders) a day</h3>
+  <table>
+    <tr><th style="width:34%">Traffic</th><th>Requests to Cloudflare a day</th><th class="num" style="width:16%">Free limit used</th></tr>
+    <tr><td>Tablets, kitchen and counter in the cafe</td><td>None: they talk to the counter PC over Wi-Fi.</td><td class="num">0 %</td></tr>
+    <tr><td>Owner checking reports from outside</td><td>About 20 visits a day, each a few dozen requests: under 1,000.</td><td class="num">about 1 %</td></tr>
+    <tr><td>Menu sent to the website</td><td>One per menu change.</td><td class="num">under 0.1 %</td></tr>
+    <tr><td>Backup to Google Drive</td><td>Done by Google Drive for desktop, outside Cloudflare.</td><td class="num">0 %</td></tr>
+  </table>
+  <div class="note">Keep staff tablets on the shop Wi-Fi address, not kaaya-pos.pages.dev: through the internet a tablet asks for updates every 2.5 seconds, about 17,000 requests in a 12-hour day, and is slower.</div>
+  <h3>Only if needed later <span class="small" style="font-weight:400">(published prices, December 2026)</span></h3>
+  <table>
+    <tr><th style="width:34%">Item</th><th>When</th><th class="num" style="width:16%">Cost</th></tr>
+    <tr><td>Google One storage</td><td>Only if the cafe's Google account fills its 15 GB with other files.</td><td class="num"><span class="tag paid">about ₹130/month for 100 GB</span></td></tr>
+    <tr><td>Cloudflare Workers Paid</td><td>Only above 100,000 requests a day.</td><td class="num"><span class="tag paid">US$5/month</span></td></tr>
+    <tr><td>Code-signing certificate</td><td>Optional: removes Windows' "protected your PC" note when CafePOS.exe is first opened.</td><td class="num"><span class="tag paid">yearly fee</span></td></tr>
+    <tr><td>Google Play listing</td><td>Optional: the tablet app can be installed directly without the Play Store.</td><td class="num"><span class="tag paid">US$25 once</span></td></tr>
+  </table>
+  <h3>Hardware, once</h3>
+  <p>A Windows counter computer (8 GB memory or more; an existing laptop works), Android tablets, an 80 mm thermal printer, a good Wi-Fi router and a UPS. Prices depend on brand and local quotes.</p>
+</section>
+
+<!-- ============ 9 LIMITS ============ -->
+<section class="page">
+  <h2><span class="n">9</span>Limits, and how each is handled</h2>
+  <div class="rule"></div>
+  <p class="lead">Every system has weak points. These are the ones that matter for this cafe, with what is already in place.</p>
+  <table>
+    <tr><th style="width:22%">If…</th><th style="width:34%">What happens</th><th>What is in place</th></tr>
+    <tr><td>The internet goes down</td><td>Nothing in the cafe stops. Remote viewing, website menu updates and the Drive upload wait.</td><td>Each catches up by itself when the internet returns.</td></tr>
+    <tr><td>The power goes</td><td>The counter PC switches off, and tablets wait for it.</td><td>Nothing saved is lost (tested). CafePOS.exe can start by itself with Windows, and the PC can switch on when power returns (BIOS setting). A UPS is advised.</td></tr>
+    <tr><td>The counter PC breaks or is stolen</td><td>The cafe cannot bill until a computer runs the POS again.</td><td>The daily Google Drive copy restores everything on another computer in minutes (section 5).</td></tr>
+    <tr><td>The Wi-Fi is weak</td><td>Tablets show "reconnecting" and catch up when the signal returns. A tap sent twice is saved once.</td><td>A good router near the floor, with the counter PC on a fixed address.</td></tr>
+    <tr><td>Google Drive is signed out</td><td>The copy cannot be saved to Drive (the local copy still is).</td><td>The owner sees a warning on the Dashboard; it retries every hour.</td></tr>
+    <tr><td>A PIN is shared or someone leaves</td><td>That person could still sign in.</td><td>The owner changes the PIN or marks them inactive; their sessions end at once. History is kept.</td></tr>
+    <tr><td>Tablets run in a browser</td><td>Kitchen sound needs one tap after waking; screen timeout must be set to Never.</td><td>The tablet app (next stage) removes both.</td></tr>
+    <tr><td>Many years of bills</td><td>Backup files and restore time grow, about 15 MB a year at 200 bills a day.</td><td>Fine for several years. A yearly archive is planned before it matters.</td></tr>
+  </table>
+</section>
+
+<!-- ============ 10 FUTURE ============ -->
+<section class="page">
+  <h2><span class="n">10</span>The road ahead</h2>
+  <div class="rule"></div>
+  <p class="lead">The plan moves in small stages, each one useful on its own.</p>
+  <table>
+    <tr><th style="width:20%">Stage</th><th style="width:40%">What</th><th>Done with</th></tr>
+    <tr><td>Now: testing</td><td>Team and client use the POS at kaaya-pos.pages.dev and give feedback.</td><td>The cloud test version with sample data.</td></tr>
+    <tr><td>1. Go live</td><td>CafePOS.exe on the counter computer, the real menu, tables and PINs, Google Drive backup set up, start with Windows, UPS.</td><td>Already built. Point kaaya-pos.pages.dev at the counter PC through a named Cloudflare Tunnel.</td></tr>
+    <tr><td>2. Tablet app</td><td>An Android app (APK) for waiters and the kitchen: finds the counter PC by itself, keeps the screen on, plays sound without a tap.</td><td>A thin app that opens the POS screens from the counter PC, so the screens stay one code.</td></tr>
+    <tr><td>2. Website menu</td><td>The cafe's website on its own domain shows the live menu: prices, sold-out items, photos.</td><td>Already sent by the POS after every change (<code>docs/WEBSITE.md</code>). The website needs a small receiver.</td></tr>
+    <tr><td>3. Weekly report by email</td><td>Every Monday the owner receives a PDF of last week's sales, top items, payments and team numbers.</td><td>The report functions already exist (<code>monthly()</code>, <code>report</code>). Email through Gmail with an app password, or a free mail service.</td></tr>
+    <tr><td>3. Yearly archive</td><td>Bills older than a year move to a yearly file, keeping the daily backup small and fast.</td><td>The same backup format, one file per year.</td></tr>
+  </table>
+  <h3>Later ideas</h3>
+  <div class="cols">
+    <div class="card"><h3>More orders in</h3><p>Swiggy and Zomato orders straight into the kitchen; guests ordering from a QR code at their table; table reservations.</p></div>
+    <div class="card"><h3>Running the cafe</h3><p>Ingredient stock and recipes with low-stock alerts; automatic UPI payment confirmation; card machine link; offers and messages to regular guests; more than one branch.</p></div>
+  </div>
+</section>
+
+<!-- ============ 11 DEVELOPERS ============ -->
+<section class="page">
+  <h2><span class="n">11</span>For developers</h2>
+  <div class="rule"></div>
+  <h3 style="margin-top:0">Main functions</h3>
+  <table>
+    <tr><th style="width:30%">File</th><th style="width:30%">Function</th><th>Does</th></tr>
+    <tr><td>frontend/js/engine.js</td><td><code>run(S, cmd, args, ctx)</code></td><td>Applies one command with every rule and role check. Throws <code>Refused</code> with a plain message.</td></tr>
+    <tr><td></td><td><code>price()</code>, <code>view()</code>, <code>team()</code></td><td>Bill totals and GST; what each role may see; orders taken and served per person.</td></tr>
+    <tr><td>backend/server.js</td><td><code>command()</code>, <code>ask()</code></td><td>Handle <code>/api/cmd</code> and <code>/api/ask</code>: run, save in one transaction, answer.</td></tr>
+    <tr><td></td><td><code>tell()</code>, <code>snapshot()</code></td><td>Push each person's view to their screens over <code>/api/live</code>.</td></tr>
+    <tr><td></td><td><code>backup()</code>, <code>copyNow()</code>, <code>restore()</code></td><td>Database copies, the daily backup file and Drive copy, restoring a file.</td></tr>
+    <tr><td></td><td><code>sendMenu()</code></td><td>Sends the menu to the website, retrying until it arrives.</td></tr>
+    <tr><td>frontend/js/app.js</td><td><code>run()</code>, <code>PAGES</code>, <code>ACT</code></td><td>Sends a command from a tap; the Manage pages; every button's action.</td></tr>
+    <tr><td>frontend/js/import-export.js</td><td><code>backupText()</code>, <code>readBackup()</code></td><td>Writes and checks full backup files; CSVs and the monthly report.</td></tr>
+  </table>
+  <h3>Publishing changes</h3>
+  <table>
+    <tr><th style="width:30%">Part</th><th>How</th></tr>
+    <tr><td>Counter PC</td><td>Copy the new <code>backend/</code> and <code>frontend/</code> over the old ones and restart. <code>data/</code> is never touched. CafePOS.exe needs rebuilding only to update Node.js or <code>windows/launcher.js</code>.</td></tr>
+    <tr><td>kaaya-pos.pages.dev</td><td>In <code>site/</code>: <code>npx wrangler pages deploy --branch main</code></td></tr>
+    <tr><td>Cloud test version</td><td>In <code>cloud-test/</code>: <code>npx wrangler deploy</code> (also after any screen or rules change)</td></tr>
+    <tr><td>Checks</td><td><code>node --test</code> runs 53 automatic checks: money and GST, roles, kitchen flow, pulling the plug, PIN safety, imports, backups and restore.</td></tr>
+  </table>
+  <h3>Never shared</h3>
+  <p><code>data/</code> (the database, backups, the website secret key and the Drive folder setting) stays on the counter computer and is never put in Git or on a website.</p>
+  <p class="small" style="margin-top:8mm;border-top:.6pt solid var(--line);padding-top:3mm">More detail: <code>README.md</code> (daily use), <code>docs/EXE.md</code> (CafePOS.exe and power cuts), <code>docs/ONLINE.md</code> (opening it from anywhere), <code>docs/WEBSITE.md</code> (the website menu).</p>
+</section>
+
+</body>
+</html>

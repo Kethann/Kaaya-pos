@@ -211,8 +211,8 @@ export class PosRoom extends DurableObject {
       const ses = this.session(req);
       if (req.method === 'POST') {
         if (!/^application\/json/.test(req.headers.get('content-type') || '')) return json(415, { error: 'Bad request.' });
-        const max = ses && ses.who.role === 'owner' && p === '/api/cmd' ? 30e6 : 3e5, text = await req.text();
-        if (text.length > max) throw new E.Refused(max > 3e5 ? 'The file is too big. The limit is 30 MB.' : 'Too much data.');
+        const max = ses && ses.who.role === 'owner' && p === '/api/cmd' ? 60e6 : 3e5, text = await req.text();
+        if (text.length > max) throw new E.Refused(max > 3e5 ? 'The file is too big.' : 'Too much data.');
         let body; try { body = JSON.parse(text || '{}'); } catch { throw new E.Refused('Bad request.'); } if (!body || typeof body !== 'object') throw new E.Refused('Bad request.');
         if (p === '/api/login') {
           const w = this.whoHas(body.pin, ip), key = crypto.randomBytes(32).toString('hex');
@@ -221,6 +221,11 @@ export class PosRoom extends DurableObject {
         }
         if (p === '/api/logout') { if (ses) this.sql.exec('DELETE FROM sessions WHERE token=?', ses.token); return json(200, {}, { 'Set-Cookie': `pos=; ${COOKIE}; Max-Age=0` }); }
         if (!ses) return json(401, { error: 'Enter your PIN.' });
+        // A squeezed backup (.json.gz, as the counter computer keeps them) arrives as base64: the owner's alone is unpacked
+        if (p === '/api/cmd' && body.cmd === 'data.restore' && body.args && body.args.gz) {
+          if (ses.who.role !== 'owner') throw new E.Refused('Your login cannot do that.');
+          body.args = { ...body.args, text: await gunzip(body.args.gz) }; delete body.args.gz;
+        }
         if (p === '/api/cmd') return json(200, this.command(ses.who, body, ip));
         if (p === '/api/ask') return json(200, this.ask(ses.who, body));
       } else if (req.method === 'GET') {
@@ -235,6 +240,11 @@ export class PosRoom extends DurableObject {
       console.error(e); return json(500, { error: 'Something failed in the cloud test version. Nothing was saved. Try again.' });
     }
   }
+}
+
+async function gunzip(b64) {
+  try { return await new Response(new Blob([Buffer.from(String(b64), 'base64')]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+  catch { throw new E.Refused('This backup file is damaged or not a backup from this POS.'); }
 }
 
 export default {

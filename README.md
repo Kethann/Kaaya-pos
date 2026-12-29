@@ -38,13 +38,13 @@ cafe-pos/
 ├─ CafePOS.exe        double-click to start the POS (Windows, no Node needed)
 ├─ start.bat          start it with Node on Windows   (start.sh on Linux or Mac)
 ├─ README.md          this guide
-├─ package.json       npm run start | demo | test | build-exe | cloud-check
+├─ package.json       npm run start | demo | test | build-exe
 ├─ frontend/          the screens every device opens (plain HTML, CSS and JavaScript)
 ├─ backend/           the server on the counter computer: data, devices, backups
 ├─ site/              the website kaaya-pos.pages.dev: Kaaya POS for everyone, one PIN screen
 ├─ cloud-test/        the cloud test version of the POS on Cloudflare, for demos (sample data only)
 ├─ windows/           builds CafePOS.exe, plus the Windows helpers
-├─ docs/              guides: EXE, ONLINE, WEBSITE, RESEARCH
+├─ docs/              guides: the full Kaaya POS guide (PDF), EXE, ONLINE, WEBSITE, RESEARCH
 ├─ test/              automatic checks (node --test)
 └─ data/              your shop's data and backups (made on first start, never shared)
 ```
@@ -189,7 +189,16 @@ Bills and KOTs are laid out for 80 mm paper. Set the thermal printer as the comp
 
 ## Your data
 
-Everything is in `data/pos.db`. A copy is saved in `data/backups` at each start and once a day (when the drawer closes, or at the first bill of the day if the drawer is off), and the last 30 days are kept. Copy that folder to a USB drive or Google Drive: backups on the same computer do not survive a broken disk. To restore, stop the POS, delete `pos.db`, `pos.db-wal` and `pos.db-shm`, then copy a backup in as `pos.db`.
+Everything is in `data/pos.db` on the counter computer.
+
+- **Daily backup file.** Every day the POS writes one full backup file, `kaaya-cafe-and-restaurant-backup-YYYY-MM-DD.json.gz`. It is updated every hour while anything changes, and at every shift close, so the file of a date holds everything as it was at the end of that date. It is saved in `data/backups`.
+- **Copy to Google Drive.** Install Google Drive for desktop on the counter computer and sign in with the cafe's Google account. Then in Manage, Backup & import, Daily backup to Google Drive, press **Set up** and choose the Drive folder (the POS finds Google Drive and OneDrive by itself). Each backup file is then also saved there, and Drive uploads it. The Dashboard warns the owner if the copy fails or is more than two days old.
+- **Kept:** the last 30 days, then the last file of each month for 3 years, both in `data/backups` and in the Drive folder. Other files in that folder are never touched.
+- **Bring it all back** (a new computer, a broken disk, a mistake): start the POS, sign in as the owner, open Manage, Backup & import, **Restore a backup**, and choose any `.json.gz` file from Google Drive (or a `.json` full backup you downloaded). The POS shows what is in the file first. Then everything (menu, tables, staff and PINs, guests, bills, shifts and the history) is as it was on that date. A copy of the data being replaced is saved first.
+- The POS also keeps a database copy (`pos-YYYY-MM-DD.db`) at each start and shift close, the last 30. To use one: stop the POS, delete `pos.db`, `pos.db-wal` and `pos.db-shm`, then copy the backup in as `pos.db`.
+- The Drive folder setting lives in `data/backup-copy.json`, so a restore never changes it.
+
+The full guide, with diagrams, costs and future plans: [docs/Kaaya-POS-Guide.pdf](docs/Kaaya-POS-Guide.pdf).
 
 ## Safety
 
@@ -197,4 +206,4 @@ Keep guests on a separate Wi-Fi. Guests who should see the /menu page need the s
 
 ## For developers
 
-No packages to install. `frontend/js/engine.js` holds every rule and runs both on the server and in the browser, `backend/server.js` stores and shares the data, `frontend/js/app.js` draws the screens. Run the tests with `node --test`. Font: Anek Latin, SIL Open Font License.
+No packages to install. `frontend/js/engine.js` holds every rule and runs both on the server and in the browser, `backend/server.js` stores and shares the data, `frontend/js/app.js` draws the screens. Run the tests with `node --test`. The guide PDF is printed from `docs/guide/Kaaya-POS-Guide.html`: open it in Chrome, Print, Save as PDF, with Headers and footers off and Background graphics on. Font: Anek Latin, SIL Open Font License.

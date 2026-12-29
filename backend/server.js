@@ -3,7 +3,7 @@
 'use strict';
 const major = process.versions.node.split('.').map(Number);
 if (major[0] < 22 || (major[0] === 22 && major[1] < 13)) { console.error(`This needs Node 22.13 or newer. You have ${process.versions.node}. Install the LTS version from nodejs.org.`); process.exit(1); }
-const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto'), zlib = require('node:zlib');
 const { DatabaseSync } = require('node:sqlite');
 const ROOT = path.join(__dirname, '..');                    // the cafe-pos folder: frontend/ beside backend/, data/ at the top
 const E = require('../frontend/js/engine.js'), Data = require('../frontend/js/import-export.js'), Seed = require('../frontend/js/demo-seed.js');
@@ -58,6 +58,76 @@ function backup(tag) {
   fs.readdirSync(dir).filter(n => /^pos-.*\.db$/.test(n)).sort().slice(0, -30).forEach(n => fs.rmSync(path.join(dir, n)));
 }
 try { backup(); } catch (e) { console.error('Backup failed:', e.message); }
+
+/* ---------- the daily copy: a full backup file, kept here and in a folder that leaves this computer ----------
+   Google Drive for desktop (or OneDrive) syncs that folder, so a copy is safe off this computer. Each day has one file,
+   rewritten while the day goes on, so the file of a date holds everything as it was at the end of that date. Any of them
+   restores the whole POS: Backup & import, Restore a backup. Kept: the last 30 days, then the last file of each month. */
+const COPY_CFG = path.join(DIR, 'backup-copy.json'), COPY_RE = /-backup-(\d{4}-\d{2}-\d{2})\.json\.gz$/;
+const copy = { dir: '', last: null, error: '', busy: false, again: false, changed: true };
+try { const c = JSON.parse(fs.readFileSync(COPY_CFG, 'utf8')); Object.assign(copy, { dir: typeof c.dir === 'string' ? c.dir : '', last: c.last || null, error: c.error || '' }); } catch { /* not set up yet */ }
+const saveCopyCfg = () => { const t = COPY_CFG + '.new'; fs.writeFileSync(t, JSON.stringify({ dir: copy.dir, last: copy.last, error: copy.error }, null, 1)); fs.renameSync(t, COPY_CFG); };
+function backupFile(now = Date.now()) {
+  const data = Object.fromEntries(Data.KINDS.map(k => [k, {}]));
+  for (const r of db.prepare('SELECT kind,id,json FROM docs').all()) if (data[r.kind]) data[r.kind][r.id] = JSON.parse(r.json);
+  const history = db.prepare('SELECT at,who,what,kind FROM audit ORDER BY n').all().map(r => [r.at, r.who, r.what, r.kind]);
+  return { name: Data.fileName(S.meta.settings, 'backup', 'json', now), text: Data.backupText(data, history, now) };
+}
+// Keep the last 30 days, and for older months the last file of each month (36 months). Only this POS's files are touched.
+function prune(dir) {
+  const files = fs.readdirSync(dir).filter(n => COPY_RE.test(n)).map(n => ({ n, d: COPY_RE.exec(n)[1] })).sort((a, b) => b.d.localeCompare(a.d) || a.n.localeCompare(b.n));
+  const days = [...new Set(files.map(f => f.d))], keep = new Set(days.slice(0, 30)), months = new Set();
+  for (const d of days) { const m = d.slice(0, 7); if (!months.has(m)) { months.add(m); if (months.size <= 36) keep.add(d); } }
+  for (const f of files) if (!keep.has(f.d)) fs.rmSync(path.join(dir, f.n), { force: true });
+}
+function writeCopy(dir, name, gz) { const f = path.join(dir, name), t = f + '.new'; fs.writeFileSync(t, gz); fs.renameSync(t, f); prune(dir); }
+// Make today's copy now. Several calls while one runs make one more run after it.
+async function copyNow() {
+  if (DEMO) return;
+  if (copy.busy) { copy.again = true; return; }
+  copy.busy = true; copy.changed = false;
+  try {
+    const now = Date.now(), b = backupFile(now), name = Data.fileName(S.meta.settings, 'backup', 'json.gz', now);
+    const gz = await new Promise((ok, bad) => zlib.gzip(b.text, { level: 6 }, (e, r) => e ? bad(e) : ok(r)));
+    const here = path.join(DIR, 'backups'); fs.mkdirSync(here, { recursive: true }); writeCopy(here, name, gz);
+    if (copy.dir) {
+      if (!fs.existsSync(copy.dir)) throw new Error(`The folder ${copy.dir} cannot be found. Is Google Drive running and signed in?`);
+      writeCopy(copy.dir, name, gz);
+      copy.last = { at: now, file: name, size: gz.length }; copy.error = '';
+    }
+  } catch (e) { copy.error = e.message || String(e); copy.changed = true; console.error('Backup copy failed:', copy.error); }
+  finally { copy.busy = false; try { saveCopyCfg(); } catch { /* the status is shown from memory */ } tell(); if (copy.again) { copy.again = false; copyNow(); } }
+}
+// Where Google Drive for desktop or OneDrive keep their files on this computer: offered when the owner sets the folder.
+let spots = null, spotsAt = 0;
+function copySpots() {
+  if (spots && Date.now() - spotsAt < 60000) return spots;
+  const name = `${S.meta.settings.name.replace(/[^\w .-]/g, '').trim() || 'Cafe'} POS backups`, home = os.homedir(), out = [];
+  const add = (label, base) => { try { if (base && fs.statSync(base).isDirectory()) out.push({ label, dir: path.join(base, name) }); } catch { /* not there */ } };
+  if (process.platform === 'win32') for (const l of 'DEFGHIJKLMNOPQRSTUVWXYZ') add(`Google Drive (${l}:)`, `${l}:\\My Drive`);
+  add('Google Drive', path.join(home, 'Google Drive', 'My Drive')); add('Google Drive', path.join(home, 'My Drive'));
+  if (!out.length) add('Google Drive', path.join(home, 'Google Drive'));
+  add('OneDrive', process.env.OneDrive);
+  spots = out.filter((s, i) => out.findIndex(x => x.dir === s.dir) === i); spotsAt = Date.now(); return spots;
+}
+const copyView = () => DEMO ? { demo: true } : { dir: copy.dir, last: copy.last, error: copy.error, busy: copy.busy, spots: copy.dir ? [] : copySpots() };
+// The owner chooses the folder (empty: stop copying off this computer), or asks for a copy now
+function copyCmd(who, cmd, a) {
+  if (who.role !== 'owner') throw new E.Refused('Your login cannot do that.');
+  if (DEMO) throw new E.Refused('The demo keeps no backups.');
+  if (cmd === 'copy.now') { copyNow(); return {}; }
+  const dir = String(a.dir || '').trim().replace(/^"|"$/g, '');
+  if (dir) {
+    if (!path.isAbsolute(dir) || dir.length > 260) throw new E.Refused('Enter the full folder path, for example G:\\My Drive\\Kaaya POS backups.');
+    const inData = path.relative(path.resolve(DIR), path.resolve(dir)); if (!inData || (!inData.startsWith('..') && !path.isAbsolute(inData))) throw new E.Refused('Choose a folder outside the POS data folder, one that Google Drive syncs.');
+    if (!fs.existsSync(path.dirname(dir))) throw new E.Refused(`${path.dirname(dir)} cannot be found. Is Google Drive running and signed in?`);
+    try { fs.mkdirSync(dir, { recursive: true }); const t = path.join(dir, '.pos-check'); fs.writeFileSync(t, 'ok'); fs.rmSync(t); } catch { throw new E.Refused('The POS cannot save files in that folder.'); }
+  }
+  copy.dir = dir ? path.resolve(dir) : ''; copy.error = ''; if (!dir) copy.last = null;
+  saveCopyCfg(); addAudit.run(Date.now(), who.name, dir ? `Backup copies now go to ${copy.dir}` : 'Stopped the backup copies off this computer', 'setup');
+  if (dir) copyNow(); else tell();
+  return {};
+}
 db.prepare('DELETE FROM done WHERE at<?').run(Date.now() - 2 * 864e5);
 db.prepare('DELETE FROM sessions WHERE at<?').run(Date.now() - 864e5);
 
@@ -96,7 +166,9 @@ function whoHas(pin, ip, web) {
 const screens = new Set(), polled = new Map(); let custVer = 1;   // polled: staff id -> last time a screen asked for /api/state (links that cannot stream)                 // goes up whenever a guest is added or changed, so open Customers pages reload
 function snapshot(who) {
   const w = who.role === 'owner' ? { url: '', key: '', ...S.meta.web, ...web } : who.role === 'manager' ? { url: S.meta.web && S.meta.web.url ? 'on' : '', ...web } : null;
-  return E.view(S, who, { web: w, on: new Set([...[...screens].map(c => c.staff), ...[...polled].filter(([, t]) => Date.now() - t < 10000).map(([id]) => id)]), custVer });
+  const v = E.view(S, who, { web: w, on: new Set([...[...screens].map(c => c.staff), ...[...polled].filter(([, t]) => Date.now() - t < 10000).map(([id]) => id)]), custVer });
+  if (who.role === 'owner' && typeof copyView === 'function') v.copy = copyView();
+  return v;
 }
 let pending = false;
 function tell() {
@@ -122,6 +194,7 @@ function command(who, body, ip, web) {
   const cid = String(body.cid || ''); if (!/^[\w-]{8,64}$/.test(cid)) throw new E.Refused('Missing request id.');
   const key = who.id + ':' + cid, before = db.prepare('SELECT json FROM done WHERE cid=?').get(key); if (before) return JSON.parse(before.json);
   if (body.cmd === 'data.restore') return restore(who, body.args || {});
+  if (body.cmd === 'copy.set' || body.cmd === 'copy.now') return copyCmd(who, body.cmd, body.args || {});
   const args = Object.assign({}, body.args), dirty = new Map(), logs = [];
   const approver = args.approve ? whoHas(args.approve, ip, web) : null; delete args.approve;
   if (approver && !E.isBoss(approver)) throw new E.Refused('That PIN is not a manager or owner.');
@@ -145,14 +218,15 @@ function command(who, body, ip, web) {
     });
     if ([...dirty.keys()].some(k => /^(items|cats|photos)\n|^meta\n(settings|web)$/.test(k))) { webWait = 2000; sendMenu(); }
     if ([...dirty.keys()].some(k => k.startsWith('customers\n'))) custVer++;
-    tell(); if (body.cmd === 'shift.close' || out.rolled) setImmediate(() => { try { backup(); } catch (e) { console.error('Backup failed:', e.message); } });
+    if (dirty.size) copy.changed = true;
+    tell(); if (body.cmd === 'shift.close' || out.rolled) setImmediate(() => { try { backup(); } catch (e) { console.error('Backup failed:', e.message); } copyNow(); });
     return out;
   } catch (e) { load(); throw e; }                          // memory always matches the disk
 }
 // Replace everything with a backup file. A copy of the current data is saved first, and everyone signs in again.
 function restore(who, a) {
   if (who.role !== 'owner') throw new E.Refused('Your login cannot do that.');
-  const b = Data.readBackup(a.text);
+  const b = Data.readBackup(a.gz ? gunzip(a.gz) : a.text);
   for (const s of Object.values(b.data.staff)) {
     if (typeof s.hash === 'string' && /^[0-9a-f]{32}:[0-9a-f]{64}$/.test(s.hash)) continue;
     if (/^\d{4}$/.test(String(s.pin || ''))) { s.hash = hash(String(s.pin)); delete s.pin; } else if (!s.off) throw new E.Refused(`${s.name || 'Someone'} in the backup has no PIN.`); else s.hash = hash(crypto.randomInt(1e4).toString().padStart(4, '0'));
@@ -165,9 +239,14 @@ function restore(who, a) {
     for (const k of Data.KINDS) for (const id in b.data[k]) put.run(k, id, b.data[k][id].at || 0, JSON.stringify(b.data[k][id]));
     b.history.forEach(h => addAudit.run(...h)); addAudit.run(Date.now(), who.name, `Restored the backup of ${b.cafe} made on ${b.made ? new Date(b.made).toLocaleString('en-IN') : 'an unknown date'}`, 'setup');
   });
-  load(); custVer++; webWait = 2000; sendMenu();
+  load(); custVer++; webWait = 2000; sendMenu(); copy.changed = true;
   for (const c of screens) c.res.end(); screens.clear();
   return sum;
+}
+// A backup file that was squeezed (.json.gz), sent as base64. Unpacked with a ceiling, so a bad file cannot fill the memory.
+function gunzip(b64) {
+  try { return zlib.gunzipSync(Buffer.from(String(b64), 'base64'), { maxOutputLength: 5e8 }).toString('utf8'); }
+  catch { throw new E.Refused('This backup file is damaged or not a backup from this POS.'); }
 }
 // A file to download: CSVs and the full backup.
 function exportFile(q) {
@@ -176,12 +255,7 @@ function exportFile(q) {
   if (q.what === 'guests') return csv('customers', Data.guestsCsv(S));
   if (q.what === 'bills') { if (q.ym) { const sp = Data.monthSpan(q.ym); return csv(`bills-${q.ym}`, Data.billsCsv(billsBetween(sp.from, sp.to)), 0); } return csv('bills', Data.billsCsv(billsBetween(Number(q.from) || 0, Number(q.to) || now + 1))); }
   if (q.what === 'month' || q.what === 'monthitems') { const sp = Data.monthSpan(q.ym), rep = Data.monthly(billsBetween(sp.from, sp.to), S, q.ym); return csv(`sales-${q.ym}${q.what === 'monthitems' ? '-items' : ''}`, q.what === 'month' ? Data.monthCsv(rep) : Data.monthItemsCsv(rep), 0); }
-  if (q.what === 'backup') {
-    const data = Object.fromEntries(Data.KINDS.map(k => [k, {}]));
-    for (const r of db.prepare('SELECT kind,id,json FROM docs').all()) if (data[r.kind]) data[r.kind][r.id] = JSON.parse(r.json);
-    const history = db.prepare('SELECT at,who,what,kind FROM audit ORDER BY n').all().map(r => [r.at, r.who, r.what, r.kind]);
-    return { name: Data.fileName(s, 'backup', 'json', now), text: Data.backupText(data, history, now) };
-  }
+  if (q.what === 'backup') return backupFile(now);
   throw new E.Refused('Choose what to download.');
 }
 const monthReport = ym => { const sp = Data.monthSpan(ym), p = new Date(sp.from); p.setMonth(p.getMonth() - 1); const pb = billsBetween(+p, sp.from).filter(b => !b.cancelled); return Data.monthly(billsBetween(sp.from, sp.to), S, ym, { total: pb.reduce((t, b) => t + b.total, 0), bills: pb.length }); };
@@ -221,7 +295,7 @@ function ask(who, q) {
 /* ---------- web ---------- */
 const PUB = path.join(ROOT, 'frontend'), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 const session = req => { const m = /(?:^|;\s*)pos=([a-f0-9]{64})/.exec(req.headers.cookie || ''); if (!m) return null; const token = crypto.createHash('sha256').update(m[1]).digest('hex'), r = db.prepare('SELECT staff,at FROM sessions WHERE token=?').get(token); const w = r && Date.now() - r.at < 864e5 && S.staff[r.staff]; return w && !w.off ? { who: w, token } : null; };
-const readBody = (req, max) => new Promise((ok, bad) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > max) { bad(new E.Refused(max > 3e5 ? 'The file is too big. The limit is 30 MB.' : 'Too much data.')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { const j = JSON.parse(Buffer.concat(b).toString() || '{}'); ok(j && typeof j === 'object' ? j : {}); } catch { bad(new E.Refused('Bad request.')); } }); req.on('error', bad); });
+const readBody = (req, max) => new Promise((ok, bad) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > max) { bad(new E.Refused(max > 3e5 ? 'The file is too big.' : 'Too much data.')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { const j = JSON.parse(Buffer.concat(b).toString() || '{}'); ok(j && typeof j === 'object' ? j : {}); } catch { bad(new E.Refused('Bad request.')); } }); req.on('error', bad); });
 const SAFE = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" };
 
 const server = http.createServer(async (req, res) => {
@@ -234,7 +308,7 @@ const server = http.createServer(async (req, res) => {
       const ses = session(req);
       if (req.method === 'POST') {
         if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(415, { error: 'Bad request.' });
-        const body = await readBody(req, ses && ses.who.role === 'owner' && p === '/api/cmd' ? 30e6 : 3e5);   // the owner uploads import and backup files
+        const body = await readBody(req, ses && ses.who.role === 'owner' && p === '/api/cmd' ? 150e6 : 3e5);   // the owner uploads import and backup files (a daily copy holds years of bills)
         if (p === '/api/login') {
           const w = whoHas(body.pin, ip, web), key = crypto.randomBytes(32).toString('hex');
           db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(crypto.createHash('sha256').update(key).digest('hex'), w.id, Date.now());
@@ -272,4 +346,6 @@ server.listen(PORT, () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
   console.log(`\n  ${S.meta.settings.name} POS is running${DEMO ? ' with sample orders (demo data, wiped on restart)' : ''}\n\n  On this computer      http://localhost:${PORT}${ips.map(i => `\n  On tablets / kitchen  http://${i}:${PORT}`).join('')}\n`);
 });
+// The copy: soon after start, then every hour when something changed (and again at shift close and the day's change).
+if (!DEMO) { setTimeout(copyNow, 20000).unref(); setInterval(() => { if (copy.changed || copy.error) copyNow(); }, 36e5).unref(); }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { db.close(); process.exit(0); });
